@@ -1,0 +1,17 @@
+package modeMagerID.i3arc.net.data
+
+import modeMagerID.i3arc.net.ui.theme.ThemeMode
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val autoAuction: Boolean = true,
+    val autoCourier: Boolean = false,
+    val priceFilter: Boolean = true,
+    val minPrice: Int = 8000,
+    val maxPrice: Int = 13000,
+    val distanceFilter: Boolean = true,
+    val maxDistanceM: Int = 2000,
+    val ratingFilter: Boolean = true,
+    val minRating: Double = 4.80,
+    val autoClick: Boolean = false
+)
