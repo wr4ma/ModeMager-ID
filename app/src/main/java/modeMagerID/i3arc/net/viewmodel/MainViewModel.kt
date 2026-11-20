@@ -33,7 +33,7 @@ class MainViewModel : ViewModel() {
         settings = transform(settings)
     }
 
-    fun setMonitoring(on: Boolean) {
+    fun updateMonitoring(on: Boolean) {
         monitoring = on
     }
 
