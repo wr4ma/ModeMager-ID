@@ -1,5 +1,6 @@
 package modeMagerID.i3arc.net.ui.dashboard
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.NumberField
@@ -36,12 +37,12 @@ import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 import modeMagerID.i3arc.net.util.openAccessibilitySettings
+import modeMagerID.i3arc.net.util.openInDrive
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 @Composable
 fun DashboardScreen(
     vm: MainViewModel,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = ModeTheme.colors
@@ -77,9 +78,13 @@ fun DashboardScreen(
                         color = if (vm.monitoring) c.success else c.error
                     )
                 }
-                TextButton(onClick = onOpenSettings) {
-                    Text(text = "Pengaturan", color = c.accent)
-                }
+                Text(
+                    text = "Monitoring",
+                    color = c.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
             // Monitoring card
@@ -92,27 +97,42 @@ fun DashboardScreen(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(
-                        text = "START",
-                        onClick = { vm.updateMonitoring(true) },
-                        enabled = !vm.monitoring && accessibilityOn,
+                        text = if (vm.monitoring) "STOP" else "START",
+                        onClick = {
+                            if (vm.monitoring) {
+                                vm.updateMonitoring(false)
+                            } else {
+                                vm.updateMonitoring(true)
+                                if (s.floatingPanel) FloatingPanel.show(context)
+                            }
+                        },
+                        enabled = vm.monitoring || accessibilityOn,
+                        containerColor = if (vm.monitoring) c.error else null,
+                        contentColor = if (vm.monitoring) Color.White else null,
                         modifier = Modifier.weight(1f)
                     )
                     SecondaryButton(
-                        text = "STOP",
-                        onClick = { vm.updateMonitoring(false) },
-                        enabled = vm.monitoring,
+                        text = "Buka inDrive",
+                        onClick = {
+                            if (s.floatingPanel) FloatingPanel.show(context)
+                            if (!openInDrive(context)) {
+                                Toast.makeText(context, "inDrive tidak ditemukan", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = "Buka pengaturan Aksesibilitas",
-                    onClick = { openAccessibilitySettings(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!accessibilityOn) {
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        text = "Aktifkan layanan Aksesibilitas",
+                        onClick = { openAccessibilitySettings(context) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "START: membaca layar inDrive dan otomatis mengklik order (termasuk lelangan) yang lolos semua filter aktif. STOP: semua klik otomatis berhenti. START hanya bisa ditekan jika layanan Aksesibilitas ModeMager aktif. Klik otomatis dapat melanggar syarat layanan inDrive dan menjadi tanggung jawab Anda.",
+                    text = "START: membaca layar inDrive dan otomatis mengklik order yang lolos semua filter aktif. Tekan lagi (STOP) untuk menghentikan. Klik otomatis dapat melanggar syarat layanan inDrive dan menjadi tanggung jawab Anda.",
                     color = c.textSecondary,
                     fontSize = 12.sp
                 )
@@ -123,10 +143,27 @@ fun DashboardScreen(
                 SectionTitle("Filter")
                 Spacer(Modifier.height(4.dp))
                 ToggleRow(
-                    title = "Auto Lelang",
-                    subtitle = "Deteksi order lelangan",
+                    title = "Auto Terima Order",
+                    subtitle = "Klik Terima jika lolos filter",
                     checked = s.autoAuction,
-                    onChange = { on -> vm.updateSettings { st -> st.copy(autoAuction = on) } }
+                    onChange = { on ->
+                        vm.updateSettings { st ->
+                            if (on) st.copy(autoAuction = true, autoOfferHighest = false)
+                            else st.copy(autoAuction = false)
+                        }
+                    }
+                )
+                LineDivider()
+                ToggleRow(
+                    title = "Auto Tawar Tertinggi",
+                    subtitle = "Klik harga tawaran tertinggi (kanan bawah). Mematikan Auto Terima Order",
+                    checked = s.autoOfferHighest,
+                    onChange = { on ->
+                        vm.updateSettings { st ->
+                            if (on) st.copy(autoOfferHighest = true, autoAuction = false)
+                            else st.copy(autoOfferHighest = false)
+                        }
+                    }
                 )
                 LineDivider()
                 ToggleRow(

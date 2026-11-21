@@ -35,6 +35,8 @@ import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
+import modeMagerID.i3arc.net.ui.components.ToggleRow
+import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.StatusLine
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
@@ -90,6 +92,20 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     vm.updateSettings { st -> st.copy(themeMode = ThemeMode.SYSTEM) }
                 }
             }
+        }
+
+        // Panel melayang
+        AppCard {
+            SectionTitle("Panel melayang")
+            ToggleRow(
+                title = "Tampilkan panel melayang",
+                subtitle = "Status dan daftar fitur aktif di atas inDrive (perlu izin Overlay)",
+                checked = s.floatingPanel,
+                onChange = { on ->
+                    vm.updateSettings { st -> st.copy(floatingPanel = on) }
+                    if (on) FloatingPanel.show(context) else FloatingPanel.hide(context)
+                }
+            )
         }
 
         // Izin

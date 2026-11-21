@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 
+const val INDRIVE_PACKAGE_NAME = "sinet.startup.inDriver"
+
 fun isAccessibilityEnabled(context: Context): Boolean {
     val enabled = Settings.Secure.getString(
         context.contentResolver,
@@ -28,4 +30,13 @@ fun openOverlaySettings(context: Context) {
     )
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
+}
+
+/** Membuka aplikasi inDrive. Mengembalikan false jika tidak terpasang. */
+fun openInDrive(context: Context): Boolean {
+    val intent = context.packageManager.getLaunchIntentForPackage(INDRIVE_PACKAGE_NAME)
+        ?: return false
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
+    return true
 }

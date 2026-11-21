@@ -16,6 +16,7 @@ import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
 import modeMagerID.i3arc.net.filter.OrderFilterEngine
 import modeMagerID.i3arc.net.filter.ScreenOrder
+import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
 private const val EVENT_DELAY_MS = 300L
@@ -132,7 +133,19 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         var reason = decision.reason
 
         if (decision.status == OrderStatus.PASSED) {
-            if (OrderFilterEngine.isAuctionAllowed(s)) {
+            if (OrderFilterEngine.isOfferHighestAllowed(s)) {
+                val offer = findHighestOffer(all, price)
+                if (offer == null) {
+                    reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
+                } else if (canClick("tawar|" + sig)) {
+                    val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
+                    reason = if (clickNode(offer.node)) {
+                        "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
+                    } else {
+                        "Lolos, tetapi klik gagal"
+                    }
+                }
+            } else if (OrderFilterEngine.isAuctionAllowed(s)) {
                 if (canClick("terima|" + sig)) {
                     reason = if (clickNode(button.node)) {
                         "Lolos, Terima diklik otomatis"
@@ -141,10 +154,25 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     }
                 }
             } else {
-                reason = "Lolos (Auto Lelang OFF, klik manual)"
+                reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
             }
         }
         record(sig, order, decision.status, reason)
+    }
+
+    // Cari tombol harga tawaran tertinggi (di bawah "Tawarkan ongkos Anda").
+    private fun findHighestOffer(all: List<NodeItem>, primary: Int?): NodeItem? {
+        val header = all.firstOrNull { it.text.contains("Tawarkan ongkos", ignoreCase = true) }
+        val candidates = all.filter { item ->
+            val v = OrderParser.parsePriceRp(item.text)
+            OrderParser.isPriceText(item.text) &&
+                v != null &&
+                (primary == null || v > primary) &&
+                (header == null || item.bounds.top >= header.bounds.bottom - 5)
+        }
+        return candidates.maxWithOrNull(
+            compareBy<NodeItem>({ OrderParser.parsePriceRp(it.text) ?: 0 }, { it.bounds.right })
+        )
     }
 
     // Layar daftar: tiap baris order punya teks jarak berawalan "~".

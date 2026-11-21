@@ -49,6 +49,8 @@ object OrderFilterEngine {
 
     fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
 
+    fun isOfferHighestAllowed(s: AppSettings): Boolean = s.autoOfferHighest
+
     fun shouldProcessOrder(o: ScreenOrder, s: AppSettings): Decision {
         val fails = mutableListOf<String>()
         val unknowns = mutableListOf<String>()

@@ -3,6 +3,8 @@ package modeMagerID.i3arc.net
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -15,18 +17,21 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
 import modeMagerID.i3arc.net.ui.history.HistoryScreen
 import modeMagerID.i3arc.net.ui.settings.SettingsScreen
+import modeMagerID.i3arc.net.ui.splash.SplashScreen
 import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
@@ -41,7 +46,7 @@ class MainActivity : ComponentActivity() {
         vm = ViewModelProvider(this)[MainViewModel::class.java]
         setContent {
             ModeMagerTheme(themeMode = vm.settings.themeMode) {
-                MainApp(vm)
+                AppRoot(vm)
             }
         }
     }
@@ -49,6 +54,24 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()
+    }
+}
+
+@Composable
+fun AppRoot(vm: MainViewModel) {
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        if (showSplash) {
+            delay(2000)
+            showSplash = false
+        }
+    }
+    Crossfade(targetState = showSplash, animationSpec = tween(500)) { splash ->
+        if (splash) {
+            SplashScreen()
+        } else {
+            MainApp(vm)
+        }
     }
 }
 
@@ -86,15 +109,16 @@ fun MainApp(vm: MainViewModel) {
             }
         }
     ) { innerPadding ->
-        val contentModifier = Modifier.padding(innerPadding)
-        when (tab) {
-            0 -> DashboardScreen(
-                vm = vm,
-                onOpenSettings = { tab = 2 },
-                modifier = contentModifier
-            )
-            1 -> HistoryScreen(vm = vm, modifier = contentModifier)
-            else -> SettingsScreen(vm = vm, modifier = contentModifier)
+        Crossfade(
+            targetState = tab,
+            animationSpec = tween(250),
+            modifier = Modifier.padding(innerPadding)
+        ) { t ->
+            when (t) {
+                0 -> DashboardScreen(vm = vm)
+                1 -> HistoryScreen(vm = vm)
+                else -> SettingsScreen(vm = vm)
+            }
         }
     }
 }

@@ -17,6 +17,7 @@ object SettingsStore {
         return AppSettings(
             themeMode = theme,
             autoAuction = p.getBoolean("autoAuction", d.autoAuction),
+            autoOfferHighest = p.getBoolean("autoOfferHighest", d.autoOfferHighest),
             autoCourier = p.getBoolean("autoCourier", d.autoCourier),
             priceFilter = p.getBoolean("priceFilter", d.priceFilter),
             minPrice = p.getInt("minPrice", d.minPrice),
@@ -24,7 +25,8 @@ object SettingsStore {
             distanceFilter = p.getBoolean("distanceFilter", d.distanceFilter),
             maxDistanceM = p.getInt("maxDistanceM", d.maxDistanceM),
             ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
-            minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating
+            minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating,
+            floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel)
         )
     }
 
@@ -32,6 +34,7 @@ object SettingsStore {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString("theme", s.themeMode.name)
             .putBoolean("autoAuction", s.autoAuction)
+            .putBoolean("autoOfferHighest", s.autoOfferHighest)
             .putBoolean("autoCourier", s.autoCourier)
             .putBoolean("priceFilter", s.priceFilter)
             .putInt("minPrice", s.minPrice)
@@ -40,6 +43,7 @@ object SettingsStore {
             .putInt("maxDistanceM", s.maxDistanceM)
             .putBoolean("ratingFilter", s.ratingFilter)
             .putString("minRating", s.minRating.toString())
+            .putBoolean("floatingPanel", s.floatingPanel)
             .apply()
     }
 }

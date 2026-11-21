@@ -277,7 +277,9 @@ fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    containerColor: Color? = null,
+    contentColor: Color? = null
 ) {
     val c = ModeTheme.colors
     Button(
@@ -286,8 +288,8 @@ fun PrimaryButton(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = c.accent,
-            contentColor = Color(0xFF101210),
+            containerColor = containerColor ?: c.accent,
+            contentColor = contentColor ?: Color(0xFF101210),
             disabledContainerColor = c.surface2,
             disabledContentColor = c.textSecondary
         )
