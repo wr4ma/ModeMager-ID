@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import modeMagerID.i3arc.net.service.FloatingPanel
+import modeMagerID.i3arc.net.ui.components.AddressListEditor
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.KeywordField
 import modeMagerID.i3arc.net.ui.components.LineDivider
@@ -315,25 +316,36 @@ fun DashboardScreen(
                     }
                     LineDivider()
                     FilterBlock(
-                        title = "Filter Alamat (Trip Searah)",
-                        subtitle = "Hanya proses order yang alamatnya mengandung kata kunci",
+                        title = "Whitelist Alamat",
+                        subtitle = "Hanya order yang alamatnya cocok kata kunci",
                         checked = s.addressFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(addressFilter = on) } }
                     ) {
-                        KeywordField(
-                            label = "Kata kunci alamat (pisahkan koma)",
-                            initial = s.addressKeyword,
-                            enabled = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            onTextChange = { t -> vm.updateSettings { st -> st.copy(addressKeyword = t) } }
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Contoh: \"Cimahi\" meloloskan order yang alamat jemput/tujuannya mengandung kata itu. Filter lain tetap berlaku.",
-                            color = c.textSecondary,
-                            fontSize = 12.sp
+                        AddressListEditor(
+                            label = "Kata kunci whitelist (pisahkan koma)",
+                            value = s.addressKeyword,
+                            onValueChange = { t -> vm.updateSettings { st -> st.copy(addressKeyword = t) } }
                         )
                     }
+                    LineDivider()
+                    FilterBlock(
+                        title = "Blacklist Alamat",
+                        subtitle = "Tolak order yang alamatnya cocok kata kunci",
+                        checked = s.addressBlacklistFilter,
+                        onChange = { on -> vm.updateSettings { st -> st.copy(addressBlacklistFilter = on) } }
+                    ) {
+                        AddressListEditor(
+                            label = "Kata kunci blacklist (pisahkan koma)",
+                            value = s.addressBlacklist,
+                            onValueChange = { t -> vm.updateSettings { st -> st.copy(addressBlacklist = t) } }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Pencocokan dimulai dari awal kata dan berlaku untuk alamat jemput maupun tujuan. Blacklist selalu menang jika bentrok dengan whitelist.",
+                        color = c.textSecondary,
+                        fontSize = 12.sp
+                    )
                 }
             }
 

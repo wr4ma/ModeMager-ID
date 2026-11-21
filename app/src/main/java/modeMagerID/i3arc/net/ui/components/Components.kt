@@ -244,7 +244,7 @@ fun SegmentedControl(
 }
 
 @Composable
-private fun fieldColors() = ModeTheme.colors.let { c ->
+fun fieldColors() = ModeTheme.colors.let { c ->
     OutlinedTextFieldDefaults.colors(
         unfocusedContainerColor = c.surface2,
         focusedContainerColor = c.surface2,

@@ -40,6 +40,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
     private var lastDumpAt = 0L
+    private var lastFinanceAt = 0L
     private val clicked = HashMap<String, Long>()
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
@@ -145,11 +146,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             AppRepository.updateDump(NodeReader.dump(root))
         }
 
-        if (!AppRepository.monitoring) return
-
         val s = AppRepository.settings
+        val monitoring = AppRepository.monitoring
+        val needFinance = s.showFinance && now - lastFinanceAt > 1500
+        if (!monitoring && !needFinance) return
+
         val all = ArrayList<NodeItem>()
         NodeReader.collect(root, all)
+
+        if (needFinance) {
+            lastFinanceAt = now
+            scanFinance(all, s)
+        }
+        if (!monitoring) return
+
         val texts = all.map { it.text }
         val type = detectType(texts)
 
@@ -159,6 +169,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         } else {
             handleList(all, type, s)
         }
+    }
+
+    // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
+    private fun scanFinance(all: List<NodeItem>, s: AppSettings) {
+        val result = FinanceParser.scan(
+            items = all.map { FinanceItem(it.text, it.bounds) },
+            balanceKeys = FinanceParser.keywordList(s.balanceKeywords),
+            earningsKeys = FinanceParser.keywordList(s.earningsKeywords),
+            density = resources.displayMetrics.density
+        )
+        AppRepository.updateFinance(result.balance, result.earnings)
     }
 
     private fun detectType(texts: List<String>): OrderType {

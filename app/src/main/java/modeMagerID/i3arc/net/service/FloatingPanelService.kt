@@ -15,8 +15,12 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
+import modeMagerID.i3arc.net.data.formatMoney
 import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 import modeMagerID.i3arc.net.util.canDrawOverlay
@@ -48,11 +52,24 @@ class FloatingPanelService : Service() {
     private val colorSuccess = 0xFF9BE04A.toInt()
     private val colorDark = 0xFF101210.toInt()
 
+    // Warna khusus: saldo biru, pendapatan hijau, supaya mudah dibedakan sekilas.
+    private val colorBalance = 0xFF5CC8FF.toInt()
+    private val colorBalanceBg = 0x265CC8FF
+    private val colorEarnings = 0xFF3DDC84.toInt()
+    private val colorEarningsBg = 0x263DDC84
+
     private var windowManager: WindowManager? = null
     private var panel: LinearLayout? = null
     private var statusText: TextView? = null
     private var featuresText: TextView? = null
     private var countersText: TextView? = null
+    private var financeBox: LinearLayout? = null
+    private var balanceTitle: TextView? = null
+    private var balanceValue: TextView? = null
+    private var earningsTitle: TextView? = null
+    private var earningsValue: TextView? = null
+    private var financeTime: TextView? = null
+    private var lastFinance = ""
     private var toggleButton: TextView? = null
     private var toggleBg: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -128,6 +145,55 @@ class FloatingPanelService : Service() {
         status.setPadding(0, dp(4), 0, dp(2))
         root.addView(status)
         statusText = status
+
+        // Blok saldo & pendapatan: dipisah dari status/fitur dan diberi warna sendiri-sendiri.
+        val fin = LinearLayout(this)
+        fin.orientation = LinearLayout.VERTICAL
+        fin.setPadding(0, dp(4), 0, dp(4))
+
+        fun financeRow(titleColor: Int, bgColor: Int, defaultTitle: String): Triple<LinearLayout, TextView, TextView> {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.VERTICAL
+            row.setPadding(dp(10), dp(6), dp(10), dp(7))
+            row.background = roundedBg(bgColor, 12)
+            val t = TextView(this)
+            t.text = defaultTitle
+            t.textSize = 9f
+            t.letterSpacing = 0.08f
+            t.setTextColor(titleColor)
+            t.setTypeface(t.typeface, Typeface.BOLD)
+            val v = TextView(this)
+            v.text = "—"
+            v.textSize = 16f
+            v.setTextColor(titleColor)
+            v.setTypeface(v.typeface, Typeface.BOLD)
+            row.addView(t)
+            row.addView(v)
+            return Triple(row, t, v)
+        }
+
+        val bal = financeRow(colorBalance, colorBalanceBg, "SALDO")
+        val earn = financeRow(colorEarnings, colorEarningsBg, "PENDAPATAN")
+        balanceTitle = bal.second
+        balanceValue = bal.third
+        earningsTitle = earn.second
+        earningsValue = earn.third
+        val gap = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        gap.bottomMargin = dp(6)
+        fin.addView(bal.first, gap)
+        fin.addView(earn.first, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        val finTime = TextView(this)
+        finTime.textSize = 9f
+        finTime.setTextColor(colorMuted)
+        finTime.setPadding(dp(2), dp(4), 0, 0)
+        fin.addView(finTime)
+        financeTime = finTime
+        root.addView(fin)
+        financeBox = fin
 
         val features = TextView(this)
         features.textSize = 11f
@@ -235,7 +301,12 @@ class FloatingPanelService : Service() {
         if (s.priceFilter) features.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
         if (s.distanceFilter) features.add("Jarak maks " + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) features.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
-        if (s.addressFilter && s.addressKeyword.isNotBlank()) features.add("Alamat: " + s.addressKeyword)
+        if (s.addressFilter && s.addressKeyword.isNotBlank()) {
+            features.add("Whitelist: " + AddressTemplates.count(s.addressKeyword) + " area")
+        }
+        if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
+            features.add("Blacklist: " + AddressTemplates.count(s.addressBlacklist) + " area")
+        }
         val featuresStr = if (features.isEmpty()) {
             "Tidak ada fitur aktif"
         } else {
@@ -267,6 +338,25 @@ class FloatingPanelService : Service() {
             lastCounters = countersStr
             countersText?.text = countersStr
         }
+        // Saldo & pendapatan (tetap tampil saat panel dilipat)
+        financeBox?.visibility = if (s.showFinance) View.VISIBLE else View.GONE
+        if (s.showFinance) {
+            val f = AppRepository.finance
+            val key = "" + f.balance + "|" + f.balanceLabel + "|" + f.earnings + "|" + f.earningsLabel + "|" + f.updatedAt
+            if (force || key != lastFinance) {
+                lastFinance = key
+                balanceTitle?.text = if (f.balanceLabel.isNotBlank()) f.balanceLabel.uppercase() else "SALDO"
+                balanceValue?.text = f.balance?.let { formatMoney(it) } ?: "—"
+                earningsTitle?.text = if (f.earningsLabel.isNotBlank()) f.earningsLabel.uppercase() else "PENDAPATAN"
+                earningsValue?.text = f.earnings?.let { formatMoney(it) } ?: "—"
+                financeTime?.text = if (f.updatedAt > 0L) {
+                    "diperbarui " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.updatedAt))
+                } else {
+                    "buka layar saldo/pendapatan di inDrive"
+                }
+            }
+        }
+
         val vis = if (collapsed) View.GONE else View.VISIBLE
         featuresText?.visibility = vis
         countersText?.visibility = vis

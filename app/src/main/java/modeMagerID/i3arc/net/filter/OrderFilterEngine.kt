@@ -50,15 +50,25 @@ object OrderFilterEngine {
         }
     }
 
+    private fun keywordsOf(text: String): List<String> =
+        text.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    /** Whitelist: harus cocok minimal satu kata kunci. */
     fun isAddressAllowed(addressBlob: String, s: AppSettings): Verdict {
         if (!s.addressFilter) return Verdict.PASS
-        val keywords = s.addressKeyword.split(",")
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
+        val keywords = keywordsOf(s.addressKeyword)
         if (keywords.isEmpty()) return Verdict.PASS
         if (addressBlob.isBlank()) return Verdict.UNKNOWN
-        val haystack = addressBlob.lowercase()
-        return if (keywords.any { haystack.contains(it) }) Verdict.PASS else Verdict.FAIL
+        return if (TextMatch.anyMatch(addressBlob.lowercase(), keywords)) Verdict.PASS else Verdict.FAIL
+    }
+
+    /** Blacklist: tidak boleh cocok satu pun kata kunci. */
+    fun isAddressNotBlacklisted(addressBlob: String, s: AppSettings): Verdict {
+        if (!s.addressBlacklistFilter) return Verdict.PASS
+        val keywords = keywordsOf(s.addressBlacklist)
+        if (keywords.isEmpty()) return Verdict.PASS
+        if (addressBlob.isBlank()) return Verdict.UNKNOWN
+        return if (TextMatch.anyMatch(addressBlob.lowercase(), keywords)) Verdict.FAIL else Verdict.PASS
     }
 
     fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
@@ -72,7 +82,7 @@ object OrderFilterEngine {
         fun check(v: Verdict, failMsg: String, unknownMsg: String) {
             when (v) {
                 Verdict.FAIL -> fails.add(failMsg)
-                Verdict.UNKNOWN -> unknowns.add(unknownMsg)
+                Verdict.UNKNOWN -> if (!unknowns.contains(unknownMsg)) unknowns.add(unknownMsg)
                 Verdict.PASS -> Unit
             }
         }
@@ -86,7 +96,8 @@ object OrderFilterEngine {
         check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
         check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
         check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
-        check(isAddressAllowed(o.addressBlob, s), "Alamat tidak mengandung kata kunci", "Alamat tidak terbaca")
+        check(isAddressAllowed(o.addressBlob, s), "Alamat tidak ada di whitelist", "Alamat tidak terbaca")
+        check(isAddressNotBlacklisted(o.addressBlob, s), "Alamat masuk blacklist", "Alamat tidak terbaca")
 
         return when {
             fails.isNotEmpty() -> Decision(OrderStatus.REJECTED, fails.joinToString("; "))

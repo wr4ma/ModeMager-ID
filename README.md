@@ -276,3 +276,14 @@ Changelog 1.1.0
   * Pintasan MIUI: Autostart, Hemat Baterai, Izin Aplikasi.
 * Auto Skip Order kini swipe ke KANAN.
 * UI baru: flat, ringan (tanpa shadow/blur), animasi halus, dashboard LazyColumn.
+
+⸻
+
+Changelog 1.2.0
+
+* Icon launcher baru dari logo.PNG (adaptive icon + fallback).
+* Panel melayang: blok Saldo (biru) dan Pendapatan (kuning) terpisah, dibaca dari layar inDrive.
+  Kata label bisa diubah di Pengaturan > Panel melayang.
+* Filter alamat dipecah menjadi Whitelist dan Blacklist, masing-masing punya dropdown template
+  wilayah: Cimahi, Kabupaten Bandung Barat, Kota Bandung, Bandung Timur, Kabupaten Bandung.
+* Pencocokan alamat kini dimulai dari awal kata (mis. "andir" tidak cocok dengan "Mandiri").

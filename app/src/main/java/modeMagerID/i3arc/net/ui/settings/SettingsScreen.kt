@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
+import modeMagerID.i3arc.net.ui.components.KeywordField
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
@@ -56,7 +57,7 @@ import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
 private const val APP_DEVELOPER = "wr4ma"
-private const val APP_VERSION = "1.1.0"
+private const val APP_VERSION = "1.2.0"
 private const val APP_DESCRIPTION =
     "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 
@@ -111,6 +112,35 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
                     if (on) FloatingPanel.show(context) else FloatingPanel.hide(context)
                 }
+            )
+            LineDivider()
+            ToggleRow(
+                title = "Saldo dan pendapatan",
+                subtitle = "Tampilkan di panel (dibaca dari layar inDrive saat layarnya terbuka)",
+                checked = s.showFinance,
+                onChange = { on -> vm.updateSettings { st -> st.copy(showFinance = on) } }
+            )
+            Spacer(Modifier.height(8.dp))
+            KeywordField(
+                label = "Kata label saldo (pisahkan koma)",
+                initial = s.balanceKeywords,
+                enabled = s.showFinance,
+                modifier = Modifier.fillMaxWidth(),
+                onTextChange = { t -> vm.updateSettings { st -> st.copy(balanceKeywords = t) } }
+            )
+            Spacer(Modifier.height(8.dp))
+            KeywordField(
+                label = "Kata label pendapatan (pisahkan koma)",
+                initial = s.earningsKeywords,
+                enabled = s.showFinance,
+                modifier = Modifier.fillMaxWidth(),
+                onTextChange = { t -> vm.updateSettings { st -> st.copy(earningsKeywords = t) } }
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Jika angka tidak terbaca, buka Node Inspector di Home pada layar inDrive yang menampilkan saldo/pendapatan, lihat tulisan labelnya, lalu masukkan di sini.",
+                color = c.textSecondary,
+                fontSize = 12.sp
             )
         }
 

@@ -17,6 +17,8 @@
     </queries>
 
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="ModeMager - Indrive"
         android:theme="@style/Theme.ModeMager">
         <activity

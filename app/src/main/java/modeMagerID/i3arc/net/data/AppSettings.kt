@@ -15,7 +15,15 @@ data class AppSettings(
     val maxDistanceM: Int = 2000,
     val ratingFilter: Boolean = true,
     val minRating: Double = 4.80,
+    // Whitelist alamat: hanya order yang alamatnya cocok salah satu kata kunci yang lolos.
     val addressFilter: Boolean = false,
     val addressKeyword: String = "",
-    val floatingPanel: Boolean = true
+    // Blacklist alamat: order yang alamatnya cocok salah satu kata kunci ditolak.
+    val addressBlacklistFilter: Boolean = false,
+    val addressBlacklist: String = "",
+    val floatingPanel: Boolean = true,
+    // Saldo & pendapatan di panel melayang (dibaca dari layar inDrive).
+    val showFinance: Boolean = true,
+    val balanceKeywords: String = "saldo,balance",
+    val earningsKeywords: String = "pendapatan,penghasilan,earnings,income"
 )
