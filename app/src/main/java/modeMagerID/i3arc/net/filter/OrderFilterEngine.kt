@@ -11,7 +11,10 @@ data class ScreenOrder(
     val pickupDistanceM: Int?,
     val rating: Double?,
     val reviews: Int?,
-    val type: OrderType
+    val type: OrderType,
+    // Gabungan semua teks yang terbaca di baris/layar order ini (nama, alamat jemput, alamat tujuan),
+    // dipakai khusus untuk Filter Alamat (Trip Searah).
+    val addressBlob: String = ""
 )
 
 data class Decision(val status: OrderStatus, val reason: String)
@@ -47,6 +50,17 @@ object OrderFilterEngine {
         }
     }
 
+    fun isAddressAllowed(addressBlob: String, s: AppSettings): Verdict {
+        if (!s.addressFilter) return Verdict.PASS
+        val keywords = s.addressKeyword.split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        if (keywords.isEmpty()) return Verdict.PASS
+        if (addressBlob.isBlank()) return Verdict.UNKNOWN
+        val haystack = addressBlob.lowercase()
+        return if (keywords.any { haystack.contains(it) }) Verdict.PASS else Verdict.FAIL
+    }
+
     fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
 
     fun isOfferHighestAllowed(s: AppSettings): Boolean = s.autoOfferHighest
@@ -72,6 +86,7 @@ object OrderFilterEngine {
         check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
         check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
         check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
+        check(isAddressAllowed(o.addressBlob, s), "Alamat tidak mengandung kata kunci", "Alamat tidak terbaca")
 
         return when {
             fails.isNotEmpty() -> Decision(OrderStatus.REJECTED, fails.joinToString("; "))

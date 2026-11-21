@@ -214,6 +214,7 @@ class FloatingPanelService : Service() {
         if (s.priceFilter) f.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
         if (s.distanceFilter) f.add("Jarak maks " + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) f.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
+        if (s.addressFilter && s.addressKeyword.isNotBlank()) f.add("Alamat: " + s.addressKeyword)
         featuresText?.text = if (f.isEmpty()) {
             "Tidak ada fitur aktif"
         } else {

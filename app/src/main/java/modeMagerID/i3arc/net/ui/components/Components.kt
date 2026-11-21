@@ -249,6 +249,46 @@ fun NumberField(
 }
 
 @Composable
+fun KeywordField(
+    label: String,
+    initial: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onTextChange: (String) -> Unit
+) {
+    val c = ModeTheme.colors
+    var text by remember { mutableStateOf(initial) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val filtered = raw.take(120)
+            text = filtered
+            onTextChange(filtered)
+        },
+        label = { Text(label) },
+        enabled = enabled,
+        singleLine = true,
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = c.glassSurfaceAlt,
+            focusedContainerColor = c.glassSurfaceAlt,
+            disabledContainerColor = Color.Transparent,
+            focusedTextColor = c.textPrimary,
+            unfocusedTextColor = c.textPrimary,
+            disabledTextColor = c.textSecondary,
+            cursorColor = c.accent,
+            focusedBorderColor = c.accent,
+            unfocusedBorderColor = c.border,
+            disabledBorderColor = c.border,
+            focusedLabelColor = c.accent,
+            unfocusedLabelColor = c.textSecondary,
+            disabledLabelColor = c.textSecondary
+        ),
+        modifier = modifier
+    )
+}
+
+@Composable
 fun PriceRangeInput(
     enabled: Boolean,
     minPrice: Int,

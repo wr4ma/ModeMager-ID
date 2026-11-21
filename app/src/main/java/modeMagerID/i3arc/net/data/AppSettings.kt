@@ -14,5 +14,7 @@ data class AppSettings(
     val maxDistanceM: Int = 2000,
     val ratingFilter: Boolean = true,
     val minRating: Double = 4.80,
+    val addressFilter: Boolean = false,
+    val addressKeyword: String = "",
     val floatingPanel: Boolean = true
 )

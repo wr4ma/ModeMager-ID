@@ -127,7 +127,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         val rating = OrderParser.parseRating(texts.joinToString(" "))
 
-        val order = ScreenOrder(price, distance, rating?.first, rating?.second, type)
+        val order = ScreenOrder(price, distance, rating?.first, rating?.second, type, texts.joinToString(" "))
         val decision = OrderFilterEngine.shouldProcessOrder(order, s)
         val sig = signature(order)
         var reason = decision.reason
@@ -189,7 +189,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             val rating = OrderParser.parseRating(rowTexts.joinToString(" "))
             val distance = OrderParser.parseDistanceM(d.text)
 
-            val order = ScreenOrder(price, distance, rating?.first, rating?.second, type)
+            val order = ScreenOrder(price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "))
             val decision = OrderFilterEngine.shouldProcessOrder(order, s)
             val sig = signature(order)
             var reason = decision.reason

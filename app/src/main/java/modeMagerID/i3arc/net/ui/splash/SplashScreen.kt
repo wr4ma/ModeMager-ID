@@ -21,7 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,10 +42,11 @@ fun SplashScreen() {
         progress.animateTo(1f, tween(1700, easing = LinearEasing))
     }
 
+    val gradientBottom = lerp(c.background, c.accent, 0.05f)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.background),
+            .background(Brush.verticalGradient(listOf(c.background, gradientBottom))),
         contentAlignment = Alignment.Center
     ) {
         Column(

@@ -26,6 +26,8 @@ object SettingsStore {
             maxDistanceM = p.getInt("maxDistanceM", d.maxDistanceM),
             ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
             minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating,
+            addressFilter = p.getBoolean("addressFilter", d.addressFilter),
+            addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel)
         )
     }
@@ -43,6 +45,8 @@ object SettingsStore {
             .putInt("maxDistanceM", s.maxDistanceM)
             .putBoolean("ratingFilter", s.ratingFilter)
             .putString("minRating", s.minRating.toString())
+            .putBoolean("addressFilter", s.addressFilter)
+            .putString("addressKeyword", s.addressKeyword)
             .putBoolean("floatingPanel", s.floatingPanel)
             .apply()
     }

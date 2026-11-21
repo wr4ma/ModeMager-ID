@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
+import modeMagerID.i3arc.net.ui.components.KeywordField
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.NumberField
 import modeMagerID.i3arc.net.ui.components.PriceRangeInput
@@ -225,6 +226,29 @@ fun DashboardScreen(
                         vm.updateSettings { st -> st.copy(minRating = v) }
                     }
                 )
+                Spacer(Modifier.height(8.dp))
+                LineDivider()
+                ToggleRow(
+                    title = "Filter Alamat (Trip Searah)",
+                    subtitle = "Hanya proses order yang alamatnya mengandung kata kunci",
+                    checked = s.addressFilter,
+                    onChange = { on -> vm.updateSettings { st -> st.copy(addressFilter = on) } }
+                )
+                KeywordField(
+                    label = "Kata kunci alamat (pisahkan koma)",
+                    initial = s.addressKeyword,
+                    enabled = s.addressFilter,
+                    modifier = Modifier.fillMaxWidth(),
+                    onTextChange = { t -> vm.updateSettings { st -> st.copy(addressKeyword = t) } }
+                )
+                if (s.addressFilter) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Contoh: \"Cimahi\" akan meloloskan order yang alamat jemput/tujuannya mengandung kata itu. Filter lain (harga/jarak/rating) tetap berlaku.",
+                        color = c.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             // Summary

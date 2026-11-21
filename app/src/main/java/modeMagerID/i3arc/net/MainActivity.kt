@@ -5,8 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -89,8 +95,16 @@ fun MainApp(vm: MainViewModel) {
         TabItem("Settings", Icons.Filled.Settings)
     )
 
+    val gradientBottom = lerp(c.background, c.accent, 0.05f)
+    val backgroundBrush = Brush.verticalGradient(listOf(c.background, gradientBottom))
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(backgroundBrush)
+    ) {
     Scaffold(
-        containerColor = c.background,
+        containerColor = Color.Transparent,
         bottomBar = {
             NavigationBar(
                 containerColor = c.glassSurface,
@@ -134,5 +148,6 @@ fun MainApp(vm: MainViewModel) {
                 else -> SettingsScreen(vm = vm)
             }
         }
+    }
     }
 }
