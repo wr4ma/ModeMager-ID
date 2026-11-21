@@ -182,7 +182,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
     private fun scanFinance(all: List<NodeItem>, s: AppSettings) {
         val result = FinanceParser.scan(
-            items = all.map { FinanceItem(it.text, it.bounds) },
+            rawItems = all.map { FinanceItem(it.text, it.bounds) },
             balanceKeys = FinanceParser.keywordList(s.balanceKeywords),
             earningsKeys = FinanceParser.keywordList(s.earningsKeywords),
             density = resources.displayMetrics.density
