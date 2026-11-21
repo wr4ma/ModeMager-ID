@@ -1,6 +1,7 @@
 package modeMagerID.i3arc.net.viewmodel
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -18,6 +19,12 @@ class MainViewModel : ViewModel() {
         private set
 
     var orders by mutableStateOf<List<Order>>(sampleOrders())
+        private set
+
+    var resumeTick by mutableIntStateOf(0)
+        private set
+
+    var resetCount by mutableIntStateOf(0)
         private set
 
     val total: Int
@@ -43,5 +50,10 @@ class MainViewModel : ViewModel() {
 
     fun resetSettings() {
         settings = AppSettings()
+        resetCount = resetCount + 1
+    }
+
+    fun onResume() {
+        resumeTick = resumeTick + 1
     }
 }
