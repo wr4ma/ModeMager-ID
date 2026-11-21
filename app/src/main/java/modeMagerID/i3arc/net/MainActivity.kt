@@ -5,7 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
@@ -90,7 +92,19 @@ fun MainApp(vm: MainViewModel) {
     Scaffold(
         containerColor = c.background,
         bottomBar = {
-            NavigationBar(containerColor = c.surface) {
+            NavigationBar(
+                containerColor = c.glassSurface,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .border(
+                        width = 1.dp,
+                        color = c.glassBorder,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                            topStart = 22.dp,
+                            topEnd = 22.dp
+                        )
+                    )
+            ) {
                 tabs.forEachIndexed { index, item ->
                     NavigationBarItem(
                         selected = tab == index,
@@ -100,7 +114,7 @@ fun MainApp(vm: MainViewModel) {
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = c.accent,
                             selectedTextColor = c.accent,
-                            indicatorColor = c.surface2,
+                            indicatorColor = c.glassSurfaceAlt,
                             unselectedIconColor = c.textSecondary,
                             unselectedTextColor = c.textSecondary
                         )

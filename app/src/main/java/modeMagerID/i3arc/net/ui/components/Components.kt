@@ -1,6 +1,7 @@
 package modeMagerID.i3arc.net.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,11 +66,26 @@ fun AppCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = ModeTheme.colors
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = c.surface),
-        border = BorderStroke(1.dp, c.border)
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.12f),
+                spotColor = Color.Black.copy(alpha = 0.22f)
+            )
+            .clip(shape)
+            .background(c.surface)
+            .background(c.glassSurface)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(c.glassHighlight, Color.Transparent),
+                    endY = 180f
+                )
+            )
+            .border(1.dp, c.glassBorder, shape)
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
@@ -106,9 +125,12 @@ fun StatusDot(color: Color) {
 @Composable
 fun StatusPill(text: String, color: Color) {
     val c = ModeTheme.colors
+    val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
-            .background(c.surface2, RoundedCornerShape(50))
+            .clip(shape)
+            .background(c.glassSurfaceAlt)
+            .border(1.dp, c.glassBorder, shape)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -206,8 +228,11 @@ fun NumberField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number
         ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = c.glassSurfaceAlt,
+            focusedContainerColor = c.glassSurfaceAlt,
+            disabledContainerColor = Color.Transparent,
             focusedTextColor = c.textPrimary,
             unfocusedTextColor = c.textPrimary,
             disabledTextColor = c.textSecondary,
@@ -285,12 +310,17 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.shadow(
+            elevation = if (enabled) 8.dp else 0.dp,
+            shape = RoundedCornerShape(20.dp),
+            ambientColor = (containerColor ?: c.accent).copy(alpha = 0.25f),
+            spotColor = (containerColor ?: c.accent).copy(alpha = 0.35f)
+        ),
+        shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor ?: c.accent,
             contentColor = contentColor ?: Color(0xFF101210),
-            disabledContainerColor = c.surface2,
+            disabledContainerColor = c.glassSurfaceAlt,
             disabledContentColor = c.textSecondary
         )
     ) {
@@ -310,9 +340,10 @@ fun SecondaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, c.border),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, c.glassBorder),
         colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = c.glassSurfaceAlt,
             contentColor = c.textPrimary,
             disabledContentColor = c.textSecondary
         )

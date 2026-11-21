@@ -35,8 +35,10 @@ import modeMagerID.i3arc.net.ui.components.StatusLine
 import modeMagerID.i3arc.net.ui.components.StatusPill
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
+import modeMagerID.i3arc.net.util.canDrawOverlay
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 import modeMagerID.i3arc.net.util.openAccessibilitySettings
+import modeMagerID.i3arc.net.util.openOverlaySettings
 import modeMagerID.i3arc.net.util.openInDrive
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
@@ -50,6 +52,7 @@ fun DashboardScreen(
     val context = LocalContext.current
     val tick = vm.resumeTick
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
+    val overlayOn = remember(tick) { canDrawOverlay(context) }
 
     key(vm.resetCount) {
         Column(
@@ -72,28 +75,22 @@ fun DashboardScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(text = "Indrive", color = c.textSecondary, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    StatusPill(
-                        text = if (vm.monitoring) "Monitoring ON" else "Monitoring OFF",
-                        color = if (vm.monitoring) c.success else c.error
-                    )
                 }
-                Text(
-                    text = "Monitoring",
-                    color = c.accent,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp)
+                StatusPill(
+                    text = if (vm.monitoring) "Monitoring ON" else "Monitoring OFF",
+                    color = if (vm.monitoring) c.success else c.error
                 )
             }
 
             // Monitoring card
             AppCard {
-                SectionTitle("Monitoring")
+                SectionTitle("Services")
                 Spacer(Modifier.height(12.dp))
-                StatusLine("Accessibility", accessibilityOn, "Aktif", "Belum aktif")
+                StatusLine("Core Services", accessibilityOn, "Aktif", "Belum aktif")
                 Spacer(Modifier.height(8.dp))
-                StatusLine("Monitoring + auto-klik", vm.monitoring, "Berjalan", "Berhenti")
+                StatusLine("Core Overlay", overlayOn, "Aktif", "Belum aktif")
+                Spacer(Modifier.height(8.dp))
+                StatusLine("Main Services", vm.monitoring, "Berjalan", "Berhenti")
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(
@@ -125,17 +122,19 @@ fun DashboardScreen(
                 if (!accessibilityOn) {
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton(
-                        text = "Aktifkan layanan Aksesibilitas",
+                        text = "Aktifkan Core Services",
                         onClick = { openAccessibilitySettings(context) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "START: membaca layar inDrive dan otomatis mengklik order yang lolos semua filter aktif. Tekan lagi (STOP) untuk menghentikan. Klik otomatis dapat melanggar syarat layanan inDrive dan menjadi tanggung jawab Anda.",
-                    color = c.textSecondary,
-                    fontSize = 12.sp
-                )
+                if (!overlayOn) {
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        text = "Aktifkan Core Overlay",
+                        onClick = { openOverlaySettings(context) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             // Filter card
@@ -144,7 +143,7 @@ fun DashboardScreen(
                 Spacer(Modifier.height(4.dp))
                 ToggleRow(
                     title = "Auto Terima Order",
-                    subtitle = "Klik Terima jika lolos filter",
+                    subtitle = "Terima Harga Dari Customer",
                     checked = s.autoAuction,
                     onChange = { on ->
                         vm.updateSettings { st ->
@@ -156,7 +155,7 @@ fun DashboardScreen(
                 LineDivider()
                 ToggleRow(
                     title = "Auto Tawar Tertinggi",
-                    subtitle = "Klik harga tawaran tertinggi (kanan bawah). Mematikan Auto Terima Order",
+                    subtitle = "Otomatis Tawarkan Harga Tertinggi",
                     checked = s.autoOfferHighest,
                     onChange = { on ->
                         vm.updateSettings { st ->
