@@ -25,7 +25,11 @@ import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 object FloatingPanel {
     fun show(context: Context) {
         if (!canDrawOverlay(context)) return
-        context.startService(Intent(context, FloatingPanelService::class.java))
+        try {
+            context.startService(Intent(context, FloatingPanelService::class.java))
+        } catch (e: Exception) {
+            // Dipanggil dari latar belakang bisa ditolak sistem; abaikan agar tidak crash.
+        }
     }
 
     fun hide(context: Context) {
@@ -35,13 +39,13 @@ object FloatingPanel {
 
 class FloatingPanelService : Service() {
 
-    private val colorBg = 0xEE1A1D19.toInt()
-    private val colorBorder = 0xFF30352C.toInt()
+    private val colorBg = 0xF2151813.toInt()
+    private val colorBorder = 0xFF262B22.toInt()
     private val colorAccent = 0xFFB8E52C.toInt()
-    private val colorText = 0xFFF5F5F0.toInt()
-    private val colorMuted = 0xFFA0A59B.toInt()
-    private val colorError = 0xFFEF5350.toInt()
-    private val colorSuccess = 0xFF8BC34A.toInt()
+    private val colorText = 0xFFF3F5EE.toInt()
+    private val colorMuted = 0xFF9AA194.toInt()
+    private val colorError = 0xFFFF6B6B.toInt()
+    private val colorSuccess = 0xFF9BE04A.toInt()
     private val colorDark = 0xFF101210.toInt()
 
     private var windowManager: WindowManager? = null
@@ -52,11 +56,15 @@ class FloatingPanelService : Service() {
     private var toggleButton: TextView? = null
     private var toggleBg: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var collapsed = false
+    private var lastFeatures = ""
+    private var lastCounters = ""
+    private var lastStatus = ""
 
     private val refresh = object : Runnable {
         override fun run() {
             updatePanel()
-            handler.postDelayed(this, 500)
+            handler.postDelayed(this, 700)
         }
     }
 
@@ -87,9 +95,9 @@ class FloatingPanelService : Service() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(10), dp(8), dp(10), dp(10))
+        root.setPadding(dp(12), dp(10), dp(12), dp(12))
         root.minimumWidth = dp(170)
-        val bg = roundedBg(colorBg, 14)
+        val bg = roundedBg(colorBg, 18)
         bg.setStroke(dp(1), colorBorder)
         root.background = bg
 
@@ -138,8 +146,8 @@ class FloatingPanelService : Service() {
         toggle.gravity = Gravity.CENTER
         toggle.textSize = 12f
         toggle.setTypeface(toggle.typeface, Typeface.BOLD)
-        toggle.setPadding(dp(8), dp(6), dp(8), dp(6))
-        val tb = roundedBg(colorAccent, 10)
+        toggle.setPadding(dp(8), dp(8), dp(8), dp(8))
+        val tb = roundedBg(colorAccent, 12)
         toggle.background = tb
         toggleBg = tb
         toggle.setOnClickListener {
@@ -181,6 +189,15 @@ class FloatingPanelService : Service() {
                     touchY = event.rawY
                     true
                 }
+                MotionEvent.ACTION_UP -> {
+                    // Ketukan singkat pada header = lipat/buka panel.
+                    val moved = Math.abs(event.rawX - touchX) + Math.abs(event.rawY - touchY)
+                    if (moved < dp(8)) {
+                        collapsed = !collapsed
+                        updatePanel(force = true)
+                    }
+                    true
+                }
                 MotionEvent.ACTION_MOVE -> {
                     p.x = startX + (event.rawX - touchX).toInt()
                     p.y = startY + (event.rawY - touchY).toInt()
@@ -200,32 +217,59 @@ class FloatingPanelService : Service() {
         handler.post(refresh)
     }
 
-    private fun updatePanel() {
+    private fun updatePanel(force: Boolean = false) {
         val s = AppRepository.settings
         val on = AppRepository.monitoring
+        val connected = AppRepository.serviceConnected
 
-        statusText?.text = if (on) "● MONITORING ON" else "● MONITORING OFF"
-        statusText?.setTextColor(if (on) colorSuccess else colorError)
-
-        val f = ArrayList<String>()
-        if (s.autoAuction) f.add("Auto Terima Order")
-        if (s.autoOfferHighest) f.add("Auto Tawar Tertinggi")
-        if (s.autoCourier) f.add("Auto Kurir")
-        if (s.autoSkipOrder) f.add("Auto Skip Order")
-        if (s.priceFilter) f.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
-        if (s.distanceFilter) f.add("Jarak maks " + formatMeters(s.maxDistanceM))
-        if (s.ratingFilter) f.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
-        if (s.addressFilter && s.addressKeyword.isNotBlank()) f.add("Alamat: " + s.addressKeyword)
-        featuresText?.text = if (f.isEmpty()) {
+        val status = when {
+            !connected -> "● SERVICE MATI"
+            on -> "● MONITORING ON"
+            else -> "● MONITORING OFF"
+        }
+        val features = ArrayList<String>()
+        if (s.autoAuction) features.add("Auto Terima Order")
+        if (s.autoOfferHighest) features.add("Auto Tawar Tertinggi")
+        if (s.autoCourier) features.add("Auto Kurir")
+        if (s.autoSkipOrder) features.add("Auto Skip (swipe kanan)")
+        if (s.priceFilter) features.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
+        if (s.distanceFilter) features.add("Jarak maks " + formatMeters(s.maxDistanceM))
+        if (s.ratingFilter) features.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
+        if (s.addressFilter && s.addressKeyword.isNotBlank()) features.add("Alamat: " + s.addressKeyword)
+        val featuresStr = if (features.isEmpty()) {
             "Tidak ada fitur aktif"
         } else {
-            f.joinToString("\n") { "✓ " + it }
+            features.joinToString("\n") { "✓ " + it }
         }
 
         val orders = AppRepository.orders
         val passed = orders.count { it.status == modeMagerID.i3arc.net.data.OrderStatus.PASSED }
         val rejected = orders.count { it.status == modeMagerID.i3arc.net.data.OrderStatus.REJECTED }
-        countersText?.text = "Terdeteksi " + orders.size + " · Lolos " + passed + " · Ditolak " + rejected
+        val countersStr = "Terdeteksi " + orders.size + " · Lolos " + passed + " · Ditolak " + rejected
+
+        // Hanya sentuh View jika ada perubahan, supaya panel tetap ringan.
+        if (force || status != lastStatus) {
+            lastStatus = status
+            statusText?.text = status
+            statusText?.setTextColor(
+                when {
+                    !connected -> colorError
+                    on -> colorSuccess
+                    else -> colorMuted
+                }
+            )
+        }
+        if (force || featuresStr != lastFeatures) {
+            lastFeatures = featuresStr
+            featuresText?.text = featuresStr
+        }
+        if (force || countersStr != lastCounters) {
+            lastCounters = countersStr
+            countersText?.text = countersStr
+        }
+        val vis = if (collapsed) View.GONE else View.VISIBLE
+        featuresText?.visibility = vis
+        countersText?.visibility = vis
 
         toggleButton?.text = if (on) "STOP" else "START"
         toggleButton?.setTextColor(if (on) colorText else colorDark)

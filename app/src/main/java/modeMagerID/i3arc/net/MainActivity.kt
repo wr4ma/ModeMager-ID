@@ -1,27 +1,33 @@
 package modeMagerID.i3arc.net
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,10 +35,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.data.AppRepository
@@ -42,16 +55,32 @@ import modeMagerID.i3arc.net.ui.settings.SettingsScreen
 import modeMagerID.i3arc.net.ui.splash.SplashScreen
 import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
+import modeMagerID.i3arc.net.util.healAccessibility
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var vm: MainViewModel
+    private val healHandler = Handler(Looper.getMainLooper())
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val healTask = Runnable {
+        // Jika service tercatat aktif tapi tidak terhubung (zombie) atau hilang dari daftar
+        // (efek force-stop MIUI), nyalakan ulang otomatis bila izin adb sudah diberikan.
+        healAccessibility(applicationContext, restartIfZombie = true)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
         vm = ViewModelProvider(this)[MainViewModel::class.java]
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             ModeMagerTheme(themeMode = vm.settings.themeMode) {
                 AppRoot(vm)
@@ -62,6 +91,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()
+        // Beri waktu 1,5 dtk agar sistem sempat menyambungkan service sebelum dicek.
+        healHandler.removeCallbacks(healTask)
+        healHandler.postDelayed(healTask, 1500)
+    }
+
+    override fun onPause() {
+        healHandler.removeCallbacks(healTask)
+        super.onPause()
     }
 }
 
@@ -70,16 +107,12 @@ fun AppRoot(vm: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(2000)
+            delay(900)
             showSplash = false
         }
     }
-    Crossfade(targetState = showSplash, animationSpec = tween(500)) { splash ->
-        if (splash) {
-            SplashScreen()
-        } else {
-            MainApp(vm)
-        }
+    Crossfade(targetState = showSplash, animationSpec = tween(250), label = "splash") { splash ->
+        if (splash) SplashScreen() else MainApp(vm)
     }
 }
 
@@ -89,58 +122,48 @@ private data class TabItem(val label: String, val icon: ImageVector)
 fun MainApp(vm: MainViewModel) {
     val c = ModeTheme.colors
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf(
-        TabItem("Home", Icons.Filled.Home),
-        TabItem("History", Icons.AutoMirrored.Filled.List),
-        TabItem("Settings", Icons.Filled.Settings)
-    )
+    val tabs = remember {
+        listOf(
+            TabItem("Home", Icons.Filled.Home),
+            TabItem("Riwayat", Icons.AutoMirrored.Filled.List),
+            TabItem("Pengaturan", Icons.Filled.Settings)
+        )
+    }
 
-    val gradientBottom = lerp(c.background, c.accent, 0.05f)
-    val backgroundBrush = Brush.verticalGradient(listOf(c.background, gradientBottom))
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundBrush)
-    ) {
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = c.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = c.glassSurface,
-                tonalElevation = 0.dp,
-                modifier = Modifier
-                    .border(
-                        width = 1.dp,
-                        color = c.glassBorder,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                            topStart = 22.dp,
-                            topEnd = 22.dp
+            Column(Modifier.background(c.surface)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(c.border)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    tabs.forEachIndexed { index, item ->
+                        NavItem(
+                            item = item,
+                            selected = tab == index,
+                            modifier = Modifier.weight(1f),
+                            onClick = { tab = index }
                         )
-                    )
-            ) {
-                tabs.forEachIndexed { index, item ->
-                    NavigationBarItem(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = c.accent,
-                            selectedTextColor = c.accent,
-                            indicatorColor = c.glassSurfaceAlt,
-                            unselectedIconColor = c.textSecondary,
-                            unselectedTextColor = c.textSecondary
-                        )
-                    )
+                    }
                 }
             }
         }
     ) { innerPadding ->
         Crossfade(
             targetState = tab,
-            animationSpec = tween(250),
-            modifier = Modifier.padding(innerPadding)
+            animationSpec = tween(160),
+            label = "tabs",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
         ) { t ->
             when (t) {
                 0 -> DashboardScreen(vm = vm)
@@ -149,5 +172,30 @@ fun MainApp(vm: MainViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun NavItem(item: TabItem, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = ModeTheme.colors
+    val bg by animateColorAsState(
+        if (selected) c.accent.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "navBg"
+    )
+    val fg by animateColorAsState(if (selected) c.accent else c.textSecondary, tween(180), label = "navFg")
+    val source = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(item.icon, contentDescription = item.label, tint = fg)
+        Text(
+            text = item.label,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }

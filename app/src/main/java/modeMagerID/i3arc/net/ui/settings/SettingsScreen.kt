@@ -1,5 +1,7 @@
 package modeMagerID.i3arc.net.ui.settings
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -19,31 +22,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.LineDivider
-import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
-import modeMagerID.i3arc.net.ui.components.ToggleRow
-import modeMagerID.i3arc.net.service.FloatingPanel
+import modeMagerID.i3arc.net.ui.components.SegmentedControl
 import modeMagerID.i3arc.net.ui.components.StatusLine
+import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
+import modeMagerID.i3arc.net.util.adbGrantCommand
 import modeMagerID.i3arc.net.util.canDrawOverlay
+import modeMagerID.i3arc.net.util.hasSecureSettingsPermission
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 import modeMagerID.i3arc.net.util.isIgnoringBatteryOptimizations
+import modeMagerID.i3arc.net.util.isMiui
 import modeMagerID.i3arc.net.util.openAccessibilitySettings
+import modeMagerID.i3arc.net.util.openAppDetails
+import modeMagerID.i3arc.net.util.openMiuiAutostart
+import modeMagerID.i3arc.net.util.openMiuiBatteryConfig
+import modeMagerID.i3arc.net.util.openMiuiPermissionEditor
 import modeMagerID.i3arc.net.util.openOverlaySettings
 import modeMagerID.i3arc.net.util.requestIgnoreBatteryOptimizations
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
 private const val APP_DEVELOPER = "wr4ma"
-private const val APP_VERSION = "1.0.0"
+private const val APP_VERSION = "1.1.0"
 private const val APP_DESCRIPTION =
     "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 
@@ -52,10 +65,13 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val c = ModeTheme.colors
     val s = vm.settings
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val tick = vm.resumeTick
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
     val overlayOn = remember(tick) { canDrawOverlay(context) }
     val batteryOk = remember(tick) { isIgnoringBatteryOptimizations(context) }
+    val secureOk = remember(tick) { hasSecureSettingsPermission(context) }
+    val miui = remember { isMiui() }
     var confirmReset by remember { mutableStateOf(false) }
 
     Column(
@@ -63,7 +79,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
             text = "Pengaturan",
@@ -76,17 +92,12 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         AppCard {
             SectionTitle("Tema")
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeOption("Dark", s.themeMode == ThemeMode.DARK, Modifier.weight(1f)) {
-                    vm.updateSettings { st -> st.copy(themeMode = ThemeMode.DARK) }
-                }
-                ThemeOption("Light", s.themeMode == ThemeMode.LIGHT, Modifier.weight(1f)) {
-                    vm.updateSettings { st -> st.copy(themeMode = ThemeMode.LIGHT) }
-                }
-                ThemeOption("System", s.themeMode == ThemeMode.SYSTEM, Modifier.weight(1f)) {
-                    vm.updateSettings { st -> st.copy(themeMode = ThemeMode.SYSTEM) }
-                }
-            }
+            val modes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+            SegmentedControl(
+                options = listOf("Dark", "Light", "System"),
+                selected = modes.indexOf(s.themeMode).coerceAtLeast(0),
+                onSelect = { i -> vm.updateSettings { st -> st.copy(themeMode = modes[i]) } }
+            )
         }
 
         // Panel melayang
@@ -94,7 +105,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             SectionTitle("Panel melayang")
             ToggleRow(
                 title = "Tampilkan panel melayang",
-                subtitle = "Status dan daftar fitur aktif di atas inDrive (perlu izin Overlay)",
+                subtitle = "Status dan fitur aktif di atas inDrive (perlu izin Overlay)",
                 checked = s.floatingPanel,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
@@ -114,9 +125,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 onClick = { openAccessibilitySettings(context) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             LineDivider()
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             StatusLine("Tampil di atas aplikasi lain", overlayOn, "Diizinkan", "Belum diizinkan")
             Spacer(Modifier.height(8.dp))
             SecondaryButton(
@@ -124,9 +135,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 onClick = { openOverlaySettings(context) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             LineDivider()
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             StatusLine("Bebas optimasi baterai", batteryOk, "Aktif", "Belum aktif")
             Spacer(Modifier.height(8.dp))
             SecondaryButton(
@@ -134,12 +145,85 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 onClick = { requestIgnoreBatteryOptimizations(context) },
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+
+        // Anti-mati
+        AppCard {
+            SectionTitle(if (miui) "Anti-mati (Xiaomi / MIUI / HyperOS)" else "Anti-mati")
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Penting agar Accessibility Service tidak dimatikan sistem saat aplikasi ditutup/di-swipe. Di sebagian HP (misalnya Xiaomi/MIUI) masih perlu aktifkan juga \"Autostart\" dan \"No restrictions\" lewat aplikasi Keamanan bawaan HP.",
+                text = "Saat aplikasi di-swipe dari Recent Apps, MIUI melakukan force-stop dan Android otomatis mematikan Accessibility Service. " +
+                    "Agar tidak perlu install ulang, lakukan langkah berikut:",
                 color = c.textSecondary,
                 fontSize = 12.sp
             )
+            Spacer(Modifier.height(12.dp))
+
+            if (miui) {
+                Step("1", "Autostart: aktifkan untuk ModeMager")
+                SecondaryButton(
+                    text = "Buka Autostart",
+                    onClick = { openMiuiAutostart(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Step("2", "Hemat baterai: pilih \"Tanpa batasan\"")
+                SecondaryButton(
+                    text = "Buka Hemat Baterai",
+                    onClick = { openMiuiBatteryConfig(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Step("3", "Izin lain: \"Tampilkan di layar kunci\" dan \"Tampilkan pop-up saat di latar belakang\"")
+                SecondaryButton(
+                    text = "Buka Izin Aplikasi",
+                    onClick = { openMiuiPermissionEditor(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar \"Clear all\" tidak mematikannya")
+                Spacer(Modifier.height(10.dp))
+                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > \"Izinkan pengaturan terbatas\"")
+                SecondaryButton(
+                    text = "Buka Info Aplikasi",
+                    onClick = { openAppDetails(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(14.dp))
+                LineDivider()
+                Spacer(Modifier.height(14.dp))
+            }
+
+            StatusLine("Auto-pulihkan service", secureOk, "Siap", "Belum diaktifkan")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Opsional tapi paling ampuh: beri izin sekali lewat komputer (USB debugging). " +
+                    "Setelah itu service dinyalakan lagi otomatis setiap ModeMager dibuka, tanpa ke Pengaturan.",
+                color = c.textSecondary,
+                fontSize = 12.sp
+            )
+            if (!secureOk) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = adbGrantCommand(context),
+                    color = c.textPrimary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surface2, RoundedCornerShape(10.dp))
+                        .padding(10.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    text = "Salin perintah adb",
+                    onClick = {
+                        clipboard.setText(AnnotatedString(adbGrantCommand(context)))
+                        Toast.makeText(context, "Perintah disalin", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         // Privasi
@@ -203,16 +287,17 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ThemeOption(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
-    if (selected) {
-        PrimaryButton(text = label, onClick = onClick, modifier = modifier)
-    } else {
-        SecondaryButton(text = label, onClick = onClick, modifier = modifier)
+private fun Step(number: String, text: String) {
+    val c = ModeTheme.colors
+    Row(modifier = Modifier.padding(bottom = 6.dp)) {
+        Text(
+            text = number + ".",
+            color = c.accent,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(end = 8.dp)
+        )
+        Text(text = text, color = c.textPrimary, fontSize = 13.sp)
     }
 }
 

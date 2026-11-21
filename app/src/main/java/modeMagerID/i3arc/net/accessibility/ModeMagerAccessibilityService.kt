@@ -2,13 +2,21 @@ package modeMagerID.i3arc.net.accessibility
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.app.NotificationCompat
+import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
 import modeMagerID.i3arc.net.data.Order
@@ -16,6 +24,7 @@ import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
 import modeMagerID.i3arc.net.filter.OrderFilterEngine
 import modeMagerID.i3arc.net.filter.ScreenOrder
+import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
@@ -23,6 +32,8 @@ private const val EVENT_DELAY_MS = 300L
 private const val CLICK_COOLDOWN_MS = 8000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
+private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
+private const val KEEP_ALIVE_NOTIF_ID = 1001
 
 class ModeMagerAccessibilityService : AccessibilityService() {
 
@@ -45,6 +56,52 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AppRepository.init(applicationContext)
+        AppRepository.updateServiceConnected(true)
+        startKeepAlive()
+        // Pulihkan panel melayang bila sesi monitoring sebelumnya masih ON
+        // (mis. proses aplikasi sempat dimatikan sistem lalu service tersambung lagi).
+        if (AppRepository.settings.floatingPanel && AppRepository.monitoring) {
+            FloatingPanel.show(applicationContext)
+        }
+    }
+
+    // Notifikasi foreground ringan: membuat proses jauh lebih sulit dimatikan MIUI saat
+    // aplikasi ditutup / RAM dibersihkan. (Force-stop tetap menonaktifkan service, lihat Pengaturan.)
+    private fun startKeepAlive() {
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    NotificationChannel(KEEP_ALIVE_CHANNEL, "ModeMager aktif", NotificationManager.IMPORTANCE_MIN)
+                )
+            }
+            val open = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val n = NotificationCompat.Builder(this, KEEP_ALIVE_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                .setContentTitle("ModeMager aktif")
+                .setContentText("Siap membaca layar inDrive")
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setContentIntent(open)
+                .build()
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(KEEP_ALIVE_NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(KEEP_ALIVE_NOTIF_ID, n)
+            }
+        } catch (e: Exception) {
+            // Gagal membuat notifikasi tidak boleh menghentikan service.
+        }
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        AppRepository.updateServiceConnected(false)
+        return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -60,6 +117,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(task)
+        AppRepository.updateServiceConnected(false)
+        try {
+            stopForeground(true)
+        } catch (e: Exception) {
+            // abaikan
+        }
         super.onDestroy()
     }
 
@@ -210,9 +273,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     }
                 }
             } else if (decision.status == OrderStatus.REJECTED && s.autoSkipOrder) {
-                // Tidak memenuhi kriteria sama sekali -> coba geser (swipe) ke kiri agar dilewati.
+                // Tidak memenuhi kriteria sama sekali -> geser (swipe) ke KANAN agar dilewati.
                 if (rowBounds != null && canSkip("skip|" + sig)) {
-                    reason = if (swipeLeft(rowBounds)) {
+                    reason = if (swipeRight(rowBounds)) {
                         decision.reason + " (order di-skip otomatis)"
                     } else {
                         decision.reason + " (skip otomatis gagal)"
@@ -267,16 +330,19 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    // Swipe dari kanan ke kiri melintasi baris order, meniru gestur "lewati" manual.
-    private fun swipeLeft(bounds: Rect): Boolean {
-        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+    // Swipe dari kiri ke kanan melintasi baris order, meniru gestur "lewati" manual.
+    // Titik Y diambil dari tengah baris; X dibentang hampir selebar layar supaya
+    // gestur selalu cukup panjang untuk dikenali sebagai swipe.
+    private fun swipeRight(bounds: Rect): Boolean {
+        if (bounds.height() <= 0) return false
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
         val y = bounds.exactCenterY()
-        val startX = bounds.right - bounds.width() * 0.08f
-        val endX = bounds.left + bounds.width() * 0.08f
+        val startX = screenW * 0.12f
+        val endX = screenW * 0.88f
         val path = Path()
         path.moveTo(startX, y)
         path.lineTo(endX, y)
-        val stroke = GestureDescription.StrokeDescription(path, 0, 260)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 220)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }

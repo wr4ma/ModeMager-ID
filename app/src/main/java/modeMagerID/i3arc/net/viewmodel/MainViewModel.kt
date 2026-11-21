@@ -17,6 +17,9 @@ class MainViewModel : ViewModel() {
     val monitoring: Boolean
         get() = AppRepository.monitoring
 
+    val serviceConnected: Boolean
+        get() = AppRepository.serviceConnected
+
     val orders: List<Order>
         get() = AppRepository.orders
 

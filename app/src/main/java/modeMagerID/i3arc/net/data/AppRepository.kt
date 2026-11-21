@@ -17,6 +17,10 @@ object AppRepository {
     var monitoring by mutableStateOf(false)
         private set
 
+    /** True selama Accessibility Service benar-benar terhubung ke sistem. */
+    var serviceConnected by mutableStateOf(false)
+        private set
+
     var orders by mutableStateOf<List<Order>>(emptyList())
         private set
 
@@ -31,6 +35,8 @@ object AppRepository {
         val app = context.applicationContext
         appContext = app
         settings = SettingsStore.load(app)
+        // Pulihkan status START setelah proses aplikasi dimatikan/dimulai ulang.
+        monitoring = SettingsStore.loadMonitoring(app)
         initialized = true
     }
 
@@ -46,6 +52,11 @@ object AppRepository {
 
     fun updateMonitoring(on: Boolean) {
         monitoring = on
+        appContext?.let { SettingsStore.saveMonitoring(it, on) }
+    }
+
+    fun updateServiceConnected(connected: Boolean) {
+        serviceConnected = connected
     }
 
     fun addOrder(order: Order) {

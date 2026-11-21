@@ -262,3 +262,17 @@ GitHub: @wr4ma
   <br/>
   <strong>ModeMager ID</strong>
 </p>
+
+⸻
+
+Changelog 1.1.0
+
+* Fix: Accessibility Service / Node Inspector tidak jalan lagi setelah aplikasi ditutup (MIUI).
+  * Notifikasi foreground ringan agar proses tidak mudah dimatikan sistem.
+  * Status START disimpan, panel melayang dipulihkan otomatis saat service tersambung lagi.
+  * Deteksi "service mati / belum terhubung" + tombol Pulihkan service.
+  * Opsional: auto-pulihkan tanpa ke Pengaturan dengan
+    `adb shell pm grant modeMagerID.i3arc.net android.permission.WRITE_SECURE_SETTINGS`
+  * Pintasan MIUI: Autostart, Hemat Baterai, Izin Aplikasi.
+* Auto Skip Order kini swipe ke KANAN.
+* UI baru: flat, ringan (tanpa shadow/blur), animasi halus, dashboard LazyColumn.

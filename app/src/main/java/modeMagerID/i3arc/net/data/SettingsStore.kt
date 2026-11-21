@@ -33,6 +33,15 @@ object SettingsStore {
         )
     }
 
+    fun loadMonitoring(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean("monitoring", false)
+
+    fun saveMonitoring(context: Context, on: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean("monitoring", on)
+            .apply()
+    }
+
     fun save(context: Context, s: AppSettings) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString("theme", s.themeMode.name)
