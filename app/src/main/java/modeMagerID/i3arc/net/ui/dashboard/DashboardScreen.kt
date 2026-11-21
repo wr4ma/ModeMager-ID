@@ -88,13 +88,13 @@ fun DashboardScreen(
                 Spacer(Modifier.height(12.dp))
                 StatusLine("Accessibility", accessibilityOn, "Aktif", "Belum aktif")
                 Spacer(Modifier.height(8.dp))
-                StatusLine("Monitoring", vm.monitoring, "Berjalan", "Berhenti")
+                StatusLine("Monitoring + auto-klik", vm.monitoring, "Berjalan", "Berhenti")
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(
                         text = "START",
                         onClick = { vm.updateMonitoring(true) },
-                        enabled = !vm.monitoring,
+                        enabled = !vm.monitoring && accessibilityOn,
                         modifier = Modifier.weight(1f)
                     )
                     SecondaryButton(
@@ -112,7 +112,7 @@ fun DashboardScreen(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Catatan: saat ini START/STOP baru mengubah status. Pembacaan layar inDrive dimulai di Tahap 6.",
+                    text = "START: membaca layar inDrive dan otomatis mengklik order (termasuk lelangan) yang lolos semua filter aktif. STOP: semua klik otomatis berhenti. START hanya bisa ditekan jika layanan Aksesibilitas ModeMager aktif. Klik otomatis dapat melanggar syarat layanan inDrive dan menjadi tanggung jawab Anda.",
                     color = c.textSecondary,
                     fontSize = 12.sp
                 )

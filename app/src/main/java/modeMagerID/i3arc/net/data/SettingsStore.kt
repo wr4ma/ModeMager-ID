@@ -1,0 +1,45 @@
+package modeMagerID.i3arc.net.data
+
+import android.content.Context
+import modeMagerID.i3arc.net.ui.theme.ThemeMode
+
+object SettingsStore {
+    private const val FILE = "modemager_settings"
+
+    fun load(context: Context): AppSettings {
+        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val d = AppSettings()
+        val theme = try {
+            ThemeMode.valueOf(p.getString("theme", d.themeMode.name) ?: d.themeMode.name)
+        } catch (e: IllegalArgumentException) {
+            d.themeMode
+        }
+        return AppSettings(
+            themeMode = theme,
+            autoAuction = p.getBoolean("autoAuction", d.autoAuction),
+            autoCourier = p.getBoolean("autoCourier", d.autoCourier),
+            priceFilter = p.getBoolean("priceFilter", d.priceFilter),
+            minPrice = p.getInt("minPrice", d.minPrice),
+            maxPrice = p.getInt("maxPrice", d.maxPrice),
+            distanceFilter = p.getBoolean("distanceFilter", d.distanceFilter),
+            maxDistanceM = p.getInt("maxDistanceM", d.maxDistanceM),
+            ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
+            minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating
+        )
+    }
+
+    fun save(context: Context, s: AppSettings) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString("theme", s.themeMode.name)
+            .putBoolean("autoAuction", s.autoAuction)
+            .putBoolean("autoCourier", s.autoCourier)
+            .putBoolean("priceFilter", s.priceFilter)
+            .putInt("minPrice", s.minPrice)
+            .putInt("maxPrice", s.maxPrice)
+            .putBoolean("distanceFilter", s.distanceFilter)
+            .putInt("maxDistanceM", s.maxDistanceM)
+            .putBoolean("ratingFilter", s.ratingFilter)
+            .putString("minRating", s.minRating.toString())
+            .apply()
+    }
+}

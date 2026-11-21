@@ -1,0 +1,81 @@
+package modeMagerID.i3arc.net.accessibility
+
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class NodeItem(val node: AccessibilityNodeInfo, val text: String, val bounds: Rect)
+
+object NodeReader {
+
+    private const val MAX_ITEMS = 400
+    private const val MAX_DEPTH = 40
+
+    fun textOf(node: AccessibilityNodeInfo): String {
+        val t = node.text?.toString()
+        if (!t.isNullOrBlank()) return t.trim()
+        val d = node.contentDescription?.toString()
+        if (!d.isNullOrBlank()) return d.trim()
+        return ""
+    }
+
+    /** Kumpulkan semua node bertulisan yang terlihat di layar. */
+    fun collect(node: AccessibilityNodeInfo, out: MutableList<NodeItem>, depth: Int = 0) {
+        if (out.size >= MAX_ITEMS || depth > MAX_DEPTH) return
+        if (!node.isVisibleToUser) return
+        val t = textOf(node)
+        if (t.isNotEmpty()) {
+            val r = Rect()
+            node.getBoundsInScreen(r)
+            out.add(NodeItem(node, t, r))
+        }
+        for (i in 0 until node.childCount) {
+            val c = node.getChild(i) ?: continue
+            collect(c, out, depth + 1)
+        }
+    }
+
+    /** Semua teks dalam subtree sebuah node. */
+    fun subtreeTexts(node: AccessibilityNodeInfo): List<String> {
+        val items = ArrayList<NodeItem>()
+        collect(node, items)
+        return items.map { it.text }
+    }
+
+    /** Teks diagnostik untuk Node Inspector. */
+    fun dump(root: AccessibilityNodeInfo): String {
+        val sb = StringBuilder()
+        val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        sb.append("Dibaca pukul ").append(time).append('\n')
+        var lines = 0
+
+        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+            if (lines >= 150 || depth > MAX_DEPTH) return
+            val t = n.text?.toString() ?: ""
+            val d = n.contentDescription?.toString() ?: ""
+            if (t.isNotEmpty() || d.isNotEmpty() || n.isClickable) {
+                val r = Rect()
+                n.getBoundsInScreen(r)
+                val cls = (n.className?.toString() ?: "").substringAfterLast('.')
+                sb.append("  ".repeat(minOf(depth, 8)))
+                sb.append(cls)
+                if (t.isNotEmpty()) sb.append(" t=\"").append(t.take(60)).append('"')
+                if (d.isNotEmpty()) sb.append(" d=\"").append(d.take(60)).append('"')
+                if (n.isClickable) sb.append(" [klik]")
+                sb.append(" ").append(r.left).append(',').append(r.top)
+                sb.append('-').append(r.right).append(',').append(r.bottom)
+                sb.append('\n')
+                lines++
+            }
+            for (i in 0 until n.childCount) {
+                val c = n.getChild(i) ?: continue
+                walk(c, depth + 1)
+            }
+        }
+
+        walk(root, 0)
+        return sb.toString()
+    }
+}

@@ -2,24 +2,26 @@ package modeMagerID.i3arc.net.viewmodel
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
 import modeMagerID.i3arc.net.data.Order
 import modeMagerID.i3arc.net.data.OrderStatus
-import modeMagerID.i3arc.net.data.sampleOrders
 
 class MainViewModel : ViewModel() {
 
-    var settings by mutableStateOf(AppSettings())
-        private set
+    val settings: AppSettings
+        get() = AppRepository.settings
 
-    var monitoring by mutableStateOf(false)
-        private set
+    val monitoring: Boolean
+        get() = AppRepository.monitoring
 
-    var orders by mutableStateOf<List<Order>>(sampleOrders())
-        private set
+    val orders: List<Order>
+        get() = AppRepository.orders
+
+    val lastDump: String
+        get() = AppRepository.lastDump
 
     var resumeTick by mutableIntStateOf(0)
         private set
@@ -37,19 +39,19 @@ class MainViewModel : ViewModel() {
         get() = orders.count { it.status == OrderStatus.REJECTED }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        settings = transform(settings)
+        AppRepository.updateSettings(transform)
     }
 
     fun updateMonitoring(on: Boolean) {
-        monitoring = on
+        AppRepository.updateMonitoring(on)
     }
 
     fun clearHistory() {
-        orders = emptyList()
+        AppRepository.clearOrders()
     }
 
     fun resetSettings() {
-        settings = AppSettings()
+        AppRepository.resetSettings()
         resetCount = resetCount + 1
     }
 

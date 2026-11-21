@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">ModeMager membaca teks di layar inDrive (harga, jarak penjemputan, rating) untuk menyaring order dan mengklik order yang sesuai filter saat START aktif. Data hanya diproses di perangkat ini.</string>
+</resources>

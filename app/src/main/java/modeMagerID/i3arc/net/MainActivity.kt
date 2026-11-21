@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
+import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
 import modeMagerID.i3arc.net.ui.history.HistoryScreen
 import modeMagerID.i3arc.net.ui.settings.SettingsScreen
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppRepository.init(applicationContext)
         vm = ViewModelProvider(this)[MainViewModel::class.java]
         setContent {
             ModeMagerTheme(themeMode = vm.settings.themeMode) {

@@ -1,6 +1,13 @@
 package modeMagerID.i3arc.net.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +36,6 @@ import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
 import modeMagerID.i3arc.net.ui.components.StatusLine
-import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
 import modeMagerID.i3arc.net.util.canDrawOverlay
@@ -53,6 +59,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
     val overlayOn = remember(tick) { canDrawOverlay(context) }
     var confirmReset by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
 
     Column(
         modifier = modifier
@@ -83,22 +90,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     vm.updateSettings { st -> st.copy(themeMode = ThemeMode.SYSTEM) }
                 }
             }
-        }
-
-        // Auto klik
-        AppCard {
-            SectionTitle("Tindakan otomatis")
-            ToggleRow(
-                title = "Auto-klik",
-                subtitle = "Klik order yang lolos filter secara otomatis",
-                checked = s.autoClick,
-                onChange = { on -> vm.updateSettings { st -> st.copy(autoClick = on) } }
-            )
-            Text(
-                text = "Saat OFF, aplikasi hanya menandai order yang lolos dan Anda klik sendiri. Fitur klik baru berfungsi mulai Tahap 7. Penggunaan klik otomatis dapat melanggar syarat layanan inDrive dan menjadi tanggung jawab Anda.",
-                color = c.textSecondary,
-                fontSize = 12.sp
-            )
         }
 
         // Izin
@@ -132,6 +123,39 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 text = "Accessibility Service dipakai hanya untuk membaca teks di layar inDrive (harga, jarak, rating) agar bisa disaring. Overlay dipakai untuk panel melayang. Semua data tersimpan di perangkat ini. Tidak ada data yang dikirim ke server, tidak ada akun yang disimpan, dan inDrive tidak dimodifikasi.",
                 color = c.textSecondary,
                 fontSize = 13.sp
+            )
+        }
+
+        // Node Inspector
+        AppCard {
+            SectionTitle("Node Inspector")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Buka inDrive sebentar, lalu kembali ke sini. Isi di bawah adalah teks yang terbaca dari layar inDrive terakhir. Berguna untuk memeriksa apakah harga, jarak, dan rating terbaca.",
+                color = c.textSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp)
+                    .background(c.surface2, RoundedCornerShape(8.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = vm.lastDump,
+                    color = c.textPrimary,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = "Salin hasil baca",
+                onClick = { clipboard.setText(AnnotatedString(vm.lastDump)) },
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
