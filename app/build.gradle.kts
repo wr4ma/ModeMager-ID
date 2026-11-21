@@ -11,8 +11,23 @@ android {
         applicationId = "modeMagerID.i3arc.net"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("debugStable") {
+            storeFile = file("debug.keystore")
+            storePassword = "modemager123"
+            keyAlias = "modemager"
+            keyPassword = "modemager123"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debugStable")
+        }
     }
 
     compileOptions {

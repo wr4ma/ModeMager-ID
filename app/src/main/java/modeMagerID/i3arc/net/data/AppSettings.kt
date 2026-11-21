@@ -7,6 +7,7 @@ data class AppSettings(
     val autoAuction: Boolean = true,
     val autoOfferHighest: Boolean = false,
     val autoCourier: Boolean = false,
+    val autoSkipOrder: Boolean = false,
     val priceFilter: Boolean = true,
     val minPrice: Int = 8000,
     val maxPrice: Int = 13000,

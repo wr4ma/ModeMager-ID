@@ -211,6 +211,7 @@ class FloatingPanelService : Service() {
         if (s.autoAuction) f.add("Auto Terima Order")
         if (s.autoOfferHighest) f.add("Auto Tawar Tertinggi")
         if (s.autoCourier) f.add("Auto Kurir")
+        if (s.autoSkipOrder) f.add("Auto Skip Order")
         if (s.priceFilter) f.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
         if (s.distanceFilter) f.add("Jarak maks " + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) f.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))

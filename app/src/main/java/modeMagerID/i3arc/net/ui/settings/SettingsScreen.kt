@@ -1,13 +1,6 @@
 package modeMagerID.i3arc.net.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,8 +35,10 @@ import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
 import modeMagerID.i3arc.net.util.canDrawOverlay
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
+import modeMagerID.i3arc.net.util.isIgnoringBatteryOptimizations
 import modeMagerID.i3arc.net.util.openAccessibilitySettings
 import modeMagerID.i3arc.net.util.openOverlaySettings
+import modeMagerID.i3arc.net.util.requestIgnoreBatteryOptimizations
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
@@ -60,8 +55,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val tick = vm.resumeTick
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
     val overlayOn = remember(tick) { canDrawOverlay(context) }
+    val batteryOk = remember(tick) { isIgnoringBatteryOptimizations(context) }
     var confirmReset by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
 
     Column(
         modifier = modifier
@@ -129,6 +124,22 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 onClick = { openOverlaySettings(context) },
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(16.dp))
+            LineDivider()
+            Spacer(Modifier.height(16.dp))
+            StatusLine("Bebas optimasi baterai", batteryOk, "Aktif", "Belum aktif")
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = "Minta pengecualian baterai",
+                onClick = { requestIgnoreBatteryOptimizations(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Penting agar Accessibility Service tidak dimatikan sistem saat aplikasi ditutup/di-swipe. Di sebagian HP (misalnya Xiaomi/MIUI) masih perlu aktifkan juga \"Autostart\" dan \"No restrictions\" lewat aplikasi Keamanan bawaan HP.",
+                color = c.textSecondary,
+                fontSize = 12.sp
+            )
         }
 
         // Privasi
@@ -139,39 +150,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 text = "Accessibility Service dipakai hanya untuk membaca teks di layar inDrive (harga, jarak, rating) agar bisa disaring. Overlay dipakai untuk panel melayang. Semua data tersimpan di perangkat ini. Tidak ada data yang dikirim ke server, tidak ada akun yang disimpan, dan inDrive tidak dimodifikasi.",
                 color = c.textSecondary,
                 fontSize = 13.sp
-            )
-        }
-
-        // Node Inspector
-        AppCard {
-            SectionTitle("Node Inspector")
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Buka inDrive sebentar, lalu kembali ke sini. Isi di bawah adalah teks yang terbaca dari layar inDrive terakhir. Berguna untuk memeriksa apakah harga, jarak, dan rating terbaca.",
-                color = c.textSecondary,
-                fontSize = 12.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 240.dp)
-                    .background(c.surface2, RoundedCornerShape(8.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(8.dp)
-            ) {
-                Text(
-                    text = vm.lastDump,
-                    color = c.textPrimary,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton(
-                text = "Salin hasil baca",
-                onClick = { clipboard.setText(AnnotatedString(vm.lastDump)) },
-                modifier = Modifier.fillMaxWidth()
             )
         }
 

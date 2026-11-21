@@ -1,24 +1,45 @@
 package modeMagerID.i3arc.net.ui.dashboard
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,7 +76,17 @@ fun DashboardScreen(
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
     val overlayOn = remember(tick) { canDrawOverlay(context) }
 
+    val appeared = remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { appeared.value = true }
+
     key(vm.resetCount) {
+        AnimatedVisibility(
+            visible = appeared.value,
+            enter = fadeIn(tween(350)) + slideInVertically(
+                animationSpec = tween(350),
+                initialOffsetY = { it / 10 }
+            )
+        ) {
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -77,9 +108,14 @@ fun DashboardScreen(
                     )
                     Text(text = "Indrive", color = c.textSecondary, fontSize = 13.sp)
                 }
+                val pillColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (vm.monitoring) c.success else c.error,
+                    animationSpec = tween(300),
+                    label = "pillColor"
+                )
                 StatusPill(
                     text = if (vm.monitoring) "Monitoring ON" else "Monitoring OFF",
-                    color = if (vm.monitoring) c.success else c.error
+                    color = pillColor
                 )
             }
 
@@ -174,6 +210,13 @@ fun DashboardScreen(
                 )
                 LineDivider()
                 ToggleRow(
+                    title = "Auto Skip Order",
+                    subtitle = "Geser (swipe) otomatis order yang tidak memenuhi kriteria sama sekali",
+                    checked = s.autoSkipOrder,
+                    onChange = { on -> vm.updateSettings { st -> st.copy(autoSkipOrder = on) } }
+                )
+                LineDivider()
+                ToggleRow(
                     title = "Filter Harga",
                     subtitle = "Hanya harga dalam rentang",
                     checked = s.priceFilter,
@@ -253,25 +296,100 @@ fun DashboardScreen(
 
             // Summary
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("Terdeteksi", vm.total.toString(), c.textPrimary, Modifier.weight(1f))
-                StatCard("Lolos", vm.passedCount.toString(), c.success, Modifier.weight(1f))
-                StatCard("Ditolak", vm.rejectedCount.toString(), c.error, Modifier.weight(1f))
+                StatCard("Terdeteksi", vm.total, c.textPrimary, Modifier.weight(1f))
+                StatCard("Lolos", vm.passedCount, c.success, Modifier.weight(1f))
+                StatCard("Ditolak", vm.rejectedCount, c.error, Modifier.weight(1f))
             }
+
+            // Node Inspector (ringkas, di paling bawah)
+            NodeInspectorCard(lastDump = vm.lastDump)
             Spacer(Modifier.height(8.dp))
+        }
         }
     }
 }
 
 @Composable
-private fun StatCard(label: String, value: String, valueColor: Color, modifier: Modifier) {
+private fun NodeInspectorCard(lastDump: String) {
     val c = ModeTheme.colors
+    val clipboard = LocalClipboardManager.current
+    var expanded by remember { mutableStateOf(false) }
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "chevron"
+    )
+
+    AppCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                SectionTitle("Node Inspector")
+                Text(
+                    text = "Buka inDrive sebentar, lalu kembali ke sini untuk cek hasil baca",
+                    color = c.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                text = "▾",
+                color = c.textSecondary,
+                fontSize = 18.sp,
+                modifier = Modifier.rotate(rotation)
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+            exit = shrinkVertically(tween(180))
+        ) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp)
+                        .background(c.glassSurfaceAlt, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = lastDump,
+                        color = c.textPrimary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    text = "Salin hasil baca",
+                    onClick = { clipboard.setText(AnnotatedString(lastDump)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(label: String, value: Int, valueColor: Color, modifier: Modifier) {
+    val c = ModeTheme.colors
+    val animated by androidx.compose.animation.core.animateIntAsState(
+        targetValue = value,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "statValue"
+    )
     AppCard(modifier = modifier, padding = 12.dp) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = value,
+                text = animated.toString(),
                 color = valueColor,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold

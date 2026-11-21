@@ -22,6 +22,7 @@ private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
 private const val EVENT_DELAY_MS = 300L
 private const val CLICK_COOLDOWN_MS = 8000L
 private const val RECORD_COOLDOWN_MS = 30000L
+private const val SKIP_COOLDOWN_MS = 8000L
 
 class ModeMagerAccessibilityService : AccessibilityService() {
 
@@ -30,6 +31,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var lastDumpAt = 0L
     private val clicked = HashMap<String, Long>()
     private val recorded = HashMap<String, Long>()
+    private val skipped = HashMap<String, Long>()
 
     private val task = Runnable {
         pending = false
@@ -182,7 +184,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         var clickedOne = false
         for (d in distanceItems) {
-            val rowTexts = rowTexts(d.node)
+            if (clickedOne) break // layar sudah berpindah ke detail, hentikan proses baris lain
+
+            val row = rowInfo(d.node)
+            val rowTexts = row.first
+            val rowBounds = row.second
             val price = rowTexts.firstNotNullOfOrNull {
                 if (OrderParser.isPriceText(it)) OrderParser.parsePriceRp(it) else null
             }
@@ -194,7 +200,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             val sig = signature(order)
             var reason = decision.reason
 
-            if (decision.status == OrderStatus.PASSED && !clickedOne) {
+            if (decision.status == OrderStatus.PASSED) {
                 if (canClick("row|" + sig)) {
                     if (clickNode(d.node)) {
                         clickedOne = true
@@ -203,24 +209,41 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         reason = "Lolos, tetapi klik gagal"
                     }
                 }
+            } else if (decision.status == OrderStatus.REJECTED && s.autoSkipOrder) {
+                // Tidak memenuhi kriteria sama sekali -> coba geser (swipe) ke kiri agar dilewati.
+                if (rowBounds != null && canSkip("skip|" + sig)) {
+                    reason = if (swipeLeft(rowBounds)) {
+                        decision.reason + " (order di-skip otomatis)"
+                    } else {
+                        decision.reason + " (skip otomatis gagal)"
+                    }
+                }
             }
             record(sig, order, decision.status, reason)
         }
     }
 
-    // Naik dari node jarak sampai baris order (berhenti sebelum memuat 2 jarak).
-    private fun rowTexts(start: AccessibilityNodeInfo): List<String> {
-        var best = NodeReader.subtreeTexts(start)
+    // Naik dari node jarak sampai baris order (berhenti sebelum memuat 2 jarak),
+    // sekalian kumpulkan batas (bounds) gabungan baris itu untuk keperluan swipe.
+    private fun rowInfo(start: AccessibilityNodeInfo): Pair<List<String>, Rect?> {
+        var bestTexts = NodeReader.subtreeTexts(start)
+        var bestNode: AccessibilityNodeInfo = start
         var cur = start.parent
         var up = 0
         while (cur != null && up < 8) {
             val t = NodeReader.subtreeTexts(cur)
             if (t.count { OrderParser.isPickupDistanceText(it) } > 1) break
-            best = t
+            bestTexts = t
+            bestNode = cur
             cur = cur.parent
             up++
         }
-        return best
+        val items = ArrayList<NodeItem>()
+        NodeReader.collect(bestNode, items)
+        if (items.isEmpty()) return Pair(bestTexts, null)
+        val rect = Rect(items[0].bounds)
+        for (i in 1 until items.size) rect.union(items[i].bounds)
+        return Pair(bestTexts, rect)
     }
 
     private fun signature(o: ScreenOrder): String =
@@ -233,6 +256,29 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (last != null && now - last < CLICK_COOLDOWN_MS) return false
         clicked[key] = now
         return true
+    }
+
+    private fun canSkip(key: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (skipped.size > 200) skipped.clear()
+        val last = skipped[key]
+        if (last != null && now - last < SKIP_COOLDOWN_MS) return false
+        skipped[key] = now
+        return true
+    }
+
+    // Swipe dari kanan ke kiri melintasi baris order, meniru gestur "lewati" manual.
+    private fun swipeLeft(bounds: Rect): Boolean {
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        val y = bounds.exactCenterY()
+        val startX = bounds.right - bounds.width() * 0.08f
+        val endX = bounds.left + bounds.width() * 0.08f
+        val path = Path()
+        path.moveTo(startX, y)
+        path.lineTo(endX, y)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 260)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(gesture, null, null)
     }
 
     private fun record(sig: String, o: ScreenOrder, status: OrderStatus, reason: String) {
