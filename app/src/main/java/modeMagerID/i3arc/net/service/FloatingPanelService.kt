@@ -302,10 +302,10 @@ class FloatingPanelService : Service() {
         if (s.distanceFilter) features.add("Jarak maks " + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) features.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
         if (s.addressFilter && s.addressKeyword.isNotBlank()) {
-            features.add("Whitelist: " + AddressTemplates.count(s.addressKeyword) + " area")
+            features.add("Whitelist tujuan: " + AddressTemplates.count(s.addressKeyword) + " area")
         }
         if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
-            features.add("Blacklist: " + AddressTemplates.count(s.addressBlacklist) + " area")
+            features.add("Blacklist tujuan: " + AddressTemplates.count(s.addressBlacklist) + " area")
         }
         val featuresStr = if (features.isEmpty()) {
             "Tidak ada fitur aktif"

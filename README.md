@@ -287,3 +287,12 @@ Changelog 1.2.0
 * Filter alamat dipecah menjadi Whitelist dan Blacklist, masing-masing punya dropdown template
   wilayah: Cimahi, Kabupaten Bandung Barat, Kota Bandung, Bandung Timur, Kabupaten Bandung.
 * Pencocokan alamat kini dimulai dari awal kata (mis. "andir" tidak cocok dengan "Mandiri").
+
+⸻
+
+Changelog 1.2.1
+
+* Saldo/pendapatan: normalisasi spasi khusus pada "Rp 0", pembacaan ulang agar layar yang lambat
+  dimuat tetap terbaca, dan pencarian nominal lebih ketat.
+* Whitelist/Blacklist alamat kini hanya memeriksa alamat TUJUAN (bukan penjemputan).
+  Tujuan yang terbaca dicatat di Riwayat dengan format [tujuan: ...].

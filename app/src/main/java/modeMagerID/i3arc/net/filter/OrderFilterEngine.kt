@@ -14,7 +14,9 @@ data class ScreenOrder(
     val type: OrderType,
     // Gabungan semua teks yang terbaca di baris/layar order ini (nama, alamat jemput, alamat tujuan),
     // dipakai khusus untuk Filter Alamat (Trip Searah).
-    val addressBlob: String = ""
+    val addressBlob: String = "",
+    // Alamat TUJUAN saja. Whitelist/Blacklist hanya memeriksa ini, bukan alamat penjemputan.
+    val destinationText: String = ""
 )
 
 data class Decision(val status: OrderStatus, val reason: String)
@@ -54,21 +56,21 @@ object OrderFilterEngine {
         text.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
     /** Whitelist: harus cocok minimal satu kata kunci. */
-    fun isAddressAllowed(addressBlob: String, s: AppSettings): Verdict {
+    fun isAddressAllowed(destination: String, s: AppSettings): Verdict {
         if (!s.addressFilter) return Verdict.PASS
         val keywords = keywordsOf(s.addressKeyword)
         if (keywords.isEmpty()) return Verdict.PASS
-        if (addressBlob.isBlank()) return Verdict.UNKNOWN
-        return if (TextMatch.anyMatch(addressBlob.lowercase(), keywords)) Verdict.PASS else Verdict.FAIL
+        if (destination.isBlank()) return Verdict.UNKNOWN
+        return if (TextMatch.anyMatch(destination.lowercase(), keywords)) Verdict.PASS else Verdict.FAIL
     }
 
     /** Blacklist: tidak boleh cocok satu pun kata kunci. */
-    fun isAddressNotBlacklisted(addressBlob: String, s: AppSettings): Verdict {
+    fun isAddressNotBlacklisted(destination: String, s: AppSettings): Verdict {
         if (!s.addressBlacklistFilter) return Verdict.PASS
         val keywords = keywordsOf(s.addressBlacklist)
         if (keywords.isEmpty()) return Verdict.PASS
-        if (addressBlob.isBlank()) return Verdict.UNKNOWN
-        return if (TextMatch.anyMatch(addressBlob.lowercase(), keywords)) Verdict.FAIL else Verdict.PASS
+        if (destination.isBlank()) return Verdict.UNKNOWN
+        return if (TextMatch.anyMatch(destination.lowercase(), keywords)) Verdict.FAIL else Verdict.PASS
     }
 
     fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
@@ -96,8 +98,8 @@ object OrderFilterEngine {
         check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
         check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
         check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
-        check(isAddressAllowed(o.addressBlob, s), "Alamat tidak ada di whitelist", "Alamat tidak terbaca")
-        check(isAddressNotBlacklisted(o.addressBlob, s), "Alamat masuk blacklist", "Alamat tidak terbaca")
+        check(isAddressAllowed(o.destinationText, s), "Tujuan tidak ada di whitelist", "Alamat tujuan tidak terbaca")
+        check(isAddressNotBlacklisted(o.destinationText, s), "Tujuan masuk blacklist", "Alamat tujuan tidak terbaca")
 
         return when {
             fails.isNotEmpty() -> Decision(OrderStatus.REJECTED, fails.joinToString("; "))

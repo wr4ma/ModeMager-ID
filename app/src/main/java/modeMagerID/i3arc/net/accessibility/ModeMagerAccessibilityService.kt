@@ -32,6 +32,7 @@ private const val EVENT_DELAY_MS = 300L
 private const val CLICK_COOLDOWN_MS = 8000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
+private const val FINANCE_INTERVAL_MS = 1500L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -148,7 +149,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         val s = AppRepository.settings
         val monitoring = AppRepository.monitoring
-        val needFinance = s.showFinance && now - lastFinanceAt > 1500
+        val sinceFinance = now - lastFinanceAt
+        val needFinance = s.showFinance && sinceFinance > FINANCE_INTERVAL_MS
+        if (s.showFinance && !needFinance && !pending) {
+            // Terlalu cepat sejak pembacaan terakhir: jadwalkan satu pembacaan ulang supaya
+            // isi layar yang baru selesai dimuat tetap terbaca (tidak dibuang begitu saja).
+            pending = true
+            handler.postDelayed(task, FINANCE_INTERVAL_MS - sinceFinance + 100)
+        }
         if (!monitoring && !needFinance) return
 
         val all = ArrayList<NodeItem>()
@@ -213,7 +221,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         val rating = OrderParser.parseRating(texts.joinToString(" "))
 
-        val order = ScreenOrder(price, distance, rating?.first, rating?.second, type, texts.joinToString(" "))
+        val destination = AddressExtractor.destination(all, button.bounds.top)
+        val order = ScreenOrder(
+            price, distance, rating?.first, rating?.second, type, texts.joinToString(" "),
+            destinationText = destination
+        )
         val decision = OrderFilterEngine.shouldProcessOrder(order, s)
         val sig = signature(order)
         var reason = decision.reason
@@ -243,7 +255,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
             }
         }
-        record(sig, order, decision.status, reason)
+        record(sig, order, decision.status, reason + destinationNote(order, s))
     }
 
     // Cari tombol harga tawaran tertinggi (di bawah "Tawarkan ongkos Anda").
@@ -279,7 +291,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             val rating = OrderParser.parseRating(rowTexts.joinToString(" "))
             val distance = OrderParser.parseDistanceM(d.text)
 
-            val order = ScreenOrder(price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "))
+            val order = ScreenOrder(
+                price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "),
+                destinationText = AddressExtractor.destination(row.third)
+            )
             val decision = OrderFilterEngine.shouldProcessOrder(order, s)
             val sig = signature(order)
             var reason = decision.reason
@@ -303,13 +318,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            record(sig, order, decision.status, reason)
+            record(sig, order, decision.status, reason + destinationNote(order, s))
         }
     }
 
     // Naik dari node jarak sampai baris order (berhenti sebelum memuat 2 jarak),
     // sekalian kumpulkan batas (bounds) gabungan baris itu untuk keperluan swipe.
-    private fun rowInfo(start: AccessibilityNodeInfo): Pair<List<String>, Rect?> {
+    private fun rowInfo(start: AccessibilityNodeInfo): Triple<List<String>, Rect?, List<NodeItem>> {
         var bestTexts = NodeReader.subtreeTexts(start)
         var bestNode: AccessibilityNodeInfo = start
         var cur = start.parent
@@ -324,10 +339,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         val items = ArrayList<NodeItem>()
         NodeReader.collect(bestNode, items)
-        if (items.isEmpty()) return Pair(bestTexts, null)
+        if (items.isEmpty()) return Triple(bestTexts, null, items)
         val rect = Rect(items[0].bounds)
         for (i in 1 until items.size) rect.union(items[i].bounds)
-        return Pair(bestTexts, rect)
+        return Triple(bestTexts, rect, items)
+    }
+
+    // Catatan di riwayat: alamat tujuan yang dipakai filter, supaya mudah diperiksa.
+    private fun destinationNote(o: ScreenOrder, s: AppSettings): String {
+        if (!s.addressFilter && !s.addressBlacklistFilter) return ""
+        return if (o.destinationText.isBlank()) " [tujuan: tidak terbaca]"
+        else " [tujuan: " + o.destinationText.take(40) + "]"
     }
 
     private fun signature(o: ScreenOrder): String =

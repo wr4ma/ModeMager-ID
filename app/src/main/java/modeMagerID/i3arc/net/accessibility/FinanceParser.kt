@@ -35,12 +35,18 @@ object FinanceParser {
     fun keywordList(text: String): List<String> =
         text.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
+    // Spasi khusus (NBSP, narrow NBSP) dan penanda arah teks sering dipakai pada format mata uang.
+    private fun normalize(text: String): String =
+        text.replace('\u00A0', ' ').replace('\u202F', ' ').replace('\u2007', ' ')
+            .replace("\u200E", "").replace("\u200F", "")
+
     fun scan(
-        items: List<FinanceItem>,
+        rawItems: List<FinanceItem>,
         balanceKeys: List<String>,
         earningsKeys: List<String>,
         density: Float
     ): FinanceResult {
+        val items = rawItems.map { FinanceItem(normalize(it.text), it.bounds) }
         var balance: FinanceReading? = null
         var earnings: FinanceReading? = null
 
@@ -79,7 +85,7 @@ object FinanceParser {
         // 2) cari node nominal terdekat: sebaris, atau tepat di bawah label
         val label = items[i].bounds
         val rowTol = maxOf(label.height(), (12 * density).toInt())
-        val maxGap = (110 * density).toInt()
+        val maxGap = (52 * density).toInt()
         val aboveGap = (36 * density).toInt()
         val alignTol = (56 * density).toInt()
 

@@ -316,8 +316,8 @@ fun DashboardScreen(
                     }
                     LineDivider()
                     FilterBlock(
-                        title = "Whitelist Alamat",
-                        subtitle = "Hanya order yang alamatnya cocok kata kunci",
+                        title = "Whitelist Alamat Tujuan",
+                        subtitle = "Hanya order yang tujuannya cocok kata kunci",
                         checked = s.addressFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(addressFilter = on) } }
                     ) {
@@ -329,8 +329,8 @@ fun DashboardScreen(
                     }
                     LineDivider()
                     FilterBlock(
-                        title = "Blacklist Alamat",
-                        subtitle = "Tolak order yang alamatnya cocok kata kunci",
+                        title = "Blacklist Alamat Tujuan",
+                        subtitle = "Tolak order yang tujuannya cocok kata kunci",
                         checked = s.addressBlacklistFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(addressBlacklistFilter = on) } }
                     ) {
@@ -342,7 +342,7 @@ fun DashboardScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Pencocokan dimulai dari awal kata dan berlaku untuk alamat jemput maupun tujuan. Blacklist selalu menang jika bentrok dengan whitelist.",
+                        text = "Hanya alamat TUJUAN yang diperiksa, alamat penjemputan diabaikan. Pencocokan dimulai dari awal kata. Blacklist selalu menang jika bentrok dengan whitelist. Tujuan yang dipakai tercatat di Riwayat.",
                         color = c.textSecondary,
                         fontSize = 12.sp
                     )
