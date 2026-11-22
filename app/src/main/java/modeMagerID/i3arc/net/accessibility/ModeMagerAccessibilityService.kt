@@ -36,8 +36,10 @@ private const val EVENT_DELAY_MS = 300L
 private const val CLICK_COOLDOWN_MS = 8000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
-private const val FINANCE_INTERVAL_MS = 1500L
-private const val FINANCE_TICK_MS = 4000L
+private const val FINANCE_INTERVAL_MS = 3000L
+private const val FINANCE_TICK_MS = 5000L
+private const val DUMP_INTERVAL_MS = 4000L
+private const val FULL_SCAN_INTERVAL_MS = 6000L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -47,6 +49,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var pending = false
     private var lastDumpAt = 0L
     private var lastFinanceAt = 0L
+    private var lastFullScanAt = 0L
+    private var nextAllowedAt = 0L
     private var tickScheduled = false
 
     // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
@@ -60,11 +64,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private val task = Runnable {
         pending = false
+        val start = SystemClock.elapsedRealtime()
+        if (start < nextAllowedAt) {
+            // Pembacaan sebelumnya berat: tunda agar inDrive tidak tertahan (mis. loading tak selesai).
+            pending = true
+            handler.postDelayed(task, nextAllowedAt - start)
+            return@Runnable
+        }
         try {
             processScreen()
         } catch (e: Exception) {
             // Fail-safe: jika ada kesalahan, tidak ada tindakan.
         }
+        val cost = SystemClock.elapsedRealtime() - start
+        if (cost > 150L) nextAllowedAt = SystemClock.elapsedRealtime() + cost * 2
     }
 
     override fun onServiceConnected() {
@@ -155,7 +168,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val root = findInDriveRoot() ?: return
         val now = SystemClock.elapsedRealtime()
 
-        if (now - lastDumpAt > 1500) {
+        if (now - lastDumpAt > DUMP_INTERVAL_MS) {
             lastDumpAt = now
             AppRepository.updateDump(NodeReader.dump(root))
         }
@@ -197,15 +210,49 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
+    // Cara hemat: cari node berlabel lewat findAccessibilityNodeInfosByText lalu baca sekitarnya saja.
+    // Jika layar tidak mendukung pencarian itu, telusuri layar penuh tapi paling sering tiap 6 detik.
     private fun scanFinance(root: AccessibilityNodeInfo, s: AppSettings) {
         val dm = resources.displayMetrics
-        val items = ArrayList<NodeItem>()
-        NodeReader.collectOnScreen(root, items, dm.widthPixels, dm.heightPixels)
-
         val balanceKeys = FinanceParser.keywordList(s.balanceKeywords)
         val earningsKeys = FinanceParser.keywordList(s.earningsKeywords)
+        val items = ArrayList<NodeItem>()
+        var labelHits = 0
+
+        fun gather(keys: List<String>) {
+            for (key in keys) {
+                val hits = root.findAccessibilityNodeInfosByText(key) ?: continue
+                for (hit in hits.take(3)) {
+                    labelHits++
+                    var group: AccessibilityNodeInfo = hit
+                    var up = 0
+                    while (up < 2) {
+                        val parent = group.parent ?: break
+                        group = parent
+                        up++
+                    }
+                    NodeReader.collectOnScreen(group, items, dm.widthPixels, dm.heightPixels, 0, 40)
+                }
+            }
+        }
+        gather(balanceKeys)
+        gather(earningsKeys)
+
+        var mode = "cepat"
+        if (labelHits == 0) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFullScanAt < FULL_SCAN_INTERVAL_MS) return
+            lastFullScanAt = now
+            mode = "penuh"
+            NodeReader.collectOnScreen(root, items, dm.widthPixels, dm.heightPixels)
+        }
+
+        val sorted = items
+            .distinctBy { it.text + "|" + it.bounds.flattenToString() }
+            .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+
         val result = FinanceParser.scan(
-            rawItems = items.map { FinanceItem(it.text, it.bounds) },
+            rawItems = sorted.map { FinanceItem(it.text, it.bounds) },
             balanceKeys = balanceKeys,
             earningsKeys = earningsKeys,
             density = dm.density
@@ -213,13 +260,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         AppRepository.updateFinance(result.balance, result.earnings)
 
         // Diagnosa singkat yang tampil di Node Inspector.
-        val lows = items.map { FinanceParser.normalize(it.text).lowercase() }
+        val lows = sorted.map { FinanceParser.normalize(it.text).lowercase() }
         val labelB = lows.any { TextMatch.anyMatch(it, balanceKeys) }
         val labelE = lows.any { TextMatch.anyMatch(it, earningsKeys) }
-        val moneyNodes = items.count { FinanceParser.parseMoney(FinanceParser.normalize(it.text)) != null }
+        val moneyNodes = sorted.count { FinanceParser.parseMoney(FinanceParser.normalize(it.text)) != null }
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         AppRepository.updateFinanceDebug(
-            time + " | " + items.size + " teks, " + moneyNodes + " nominal | label saldo " +
+            time + " | mode " + mode + " | " + sorted.size + " teks, " + moneyNodes + " nominal | label saldo " +
                 (if (labelB) "ada" else "tidak ada") + ", pendapatan " + (if (labelE) "ada" else "tidak ada") +
                 " | hasil saldo=" + (result.balance?.amount?.toString() ?: "x") +
                 " pendapatan=" + (result.earnings?.amount?.toString() ?: "x")

@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
+import android.text.TextUtils
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -24,7 +25,7 @@ import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.formatMoney
 import modeMagerID.i3arc.net.ui.components.formatMeters
-import modeMagerID.i3arc.net.ui.components.formatRupiah
+import modeMagerID.i3arc.net.ui.components.groupThousands
 import modeMagerID.i3arc.net.util.canDrawOverlay
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 
@@ -115,7 +116,7 @@ class FloatingPanelService : Service() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(12), dp(10), dp(12), dp(12))
+        root.setPadding(dp(10), dp(8), dp(10), dp(10))
         val bg = roundedBg(colorBg, 18)
         bg.setStroke(dp(1), colorBorder)
         root.background = bg
@@ -128,7 +129,7 @@ class FloatingPanelService : Service() {
         val title = TextView(this)
         title.text = "ModeMager"
         title.setTextColor(colorAccent)
-        title.textSize = 13f
+        title.textSize = 12f
         title.setTypeface(title.typeface, Typeface.BOLD)
         header.addView(title, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -136,13 +137,13 @@ class FloatingPanelService : Service() {
 
         // Persentase baterai tepat di sebelah judul
         val battery = TextView(this)
-        battery.textSize = 11f
+        battery.textSize = 10f
         battery.setTextColor(colorMuted)
         battery.setTypeface(battery.typeface, Typeface.BOLD)
         val batteryLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        batteryLp.leftMargin = dp(8)
+        batteryLp.leftMargin = dp(6)
         header.addView(battery, batteryLp)
         batteryText = battery
 
@@ -152,14 +153,14 @@ class FloatingPanelService : Service() {
         val close = TextView(this)
         close.text = "✕"
         close.setTextColor(colorMuted)
-        close.textSize = 14f
-        close.setPadding(dp(10), dp(2), dp(2), dp(2))
+        close.textSize = 13f
+        close.setPadding(dp(6), dp(2), dp(2), dp(2))
         close.setOnClickListener { stopSelf() }
         header.addView(close)
         root.addView(header)
 
         val status = TextView(this)
-        status.textSize = 12f
+        status.textSize = 11f
         status.setTypeface(status.typeface, Typeface.BOLD)
         status.setPadding(0, dp(4), 0, dp(2))
         root.addView(status)
@@ -173,17 +174,20 @@ class FloatingPanelService : Service() {
         fun financeRow(titleColor: Int, bgColor: Int, defaultTitle: String): Triple<LinearLayout, TextView, TextView> {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.VERTICAL
-            row.setPadding(dp(10), dp(6), dp(10), dp(7))
+            row.setPadding(dp(8), dp(5), dp(8), dp(6))
             row.background = roundedBg(bgColor, 12)
             val t = TextView(this)
             t.text = defaultTitle
-            t.textSize = 9f
-            t.letterSpacing = 0.08f
+            t.textSize = 8.5f
+            t.letterSpacing = 0.03f
+            t.maxLines = 1
+            t.ellipsize = TextUtils.TruncateAt.END
             t.setTextColor(titleColor)
             t.setTypeface(t.typeface, Typeface.BOLD)
             val v = TextView(this)
             v.text = "—"
-            v.textSize = 16f
+            v.textSize = 15f
+            v.maxLines = 1
             v.setTextColor(titleColor)
             v.setTypeface(v.typeface, Typeface.BOLD)
             row.addView(t)
@@ -208,14 +212,14 @@ class FloatingPanelService : Service() {
         val finTime = TextView(this)
         finTime.textSize = 9f
         finTime.setTextColor(colorMuted)
-        finTime.setPadding(dp(2), dp(4), 0, 0)
+        finTime.setPadding(dp(2), dp(3), 0, 0)
         fin.addView(finTime)
         financeTime = finTime
         root.addView(fin)
         financeBox = fin
 
         val features = TextView(this)
-        features.textSize = 11f
+        features.textSize = 10f
         features.setTextColor(colorText)
         root.addView(features)
         featuresText = features
@@ -245,7 +249,7 @@ class FloatingPanelService : Service() {
         toggleButton = toggle
 
         // Lebar tetap supaya ukuran panel konsisten (tidak melebar mengikuti isi/weight).
-        val panelWidth = minOf(dp(210), resources.displayMetrics.widthPixels - dp(16))
+        val panelWidth = minOf(dp(150), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
             panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -341,7 +345,7 @@ class FloatingPanelService : Service() {
         if (s.autoOfferHighest) features.add("Auto Tawar Tertinggi")
         if (s.autoCourier) features.add("Auto Kurir")
         if (s.autoSkipOrder) features.add("Auto Skip (swipe kanan)")
-        if (s.priceFilter) features.add("Harga " + formatRupiah(s.minPrice) + " - " + formatRupiah(s.maxPrice))
+        if (s.priceFilter) features.add("Harga " + groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
         if (s.distanceFilter) features.add("Jarak maks " + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) features.add("Rating min " + String.format(Locale.US, "%.2f", s.minRating))
         if (s.addressFilter && s.addressKeyword.isNotBlank()) {
@@ -388,7 +392,7 @@ class FloatingPanelService : Service() {
             val f2 = AppRepository.finance
             val ageMs = System.currentTimeMillis() - f2.updatedAt
             val timeText = when {
-                f2.updatedAt <= 0L -> "buka layar saldo/pendapatan di inDrive"
+                f2.updatedAt <= 0L -> "buka tab Performa"
                 ageMs > 12 * 60 * 60 * 1000L ->
                     "DATA LAMA · " + SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(f2.updatedAt))
                 ageMs > 10 * 60 * 1000L ->

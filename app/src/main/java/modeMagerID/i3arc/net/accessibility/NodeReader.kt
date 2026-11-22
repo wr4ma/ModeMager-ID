@@ -46,22 +46,20 @@ object NodeReader {
         out: MutableList<NodeItem>,
         screenW: Int,
         screenH: Int,
-        depth: Int = 0
+        depth: Int = 0,
+        maxItems: Int = 300
     ) {
-        if (out.size >= 600 || depth > MAX_DEPTH) return
+        if (out.size >= maxItems || depth > MAX_DEPTH) return
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        val hasBox = r.width() > 0 && r.height() > 0
+        // Cabang yang seluruhnya di luar layar dilewati (hemat: tidak memanggil getChild).
+        if (hasBox && (r.right <= 0 || r.left >= screenW || r.bottom <= 0 || r.top >= screenH)) return
         val t = textOf(node)
-        if (t.isNotEmpty()) {
-            val r = Rect()
-            node.getBoundsInScreen(r)
-            if (r.width() > 0 && r.height() > 0 && r.right > 0 && r.left < screenW &&
-                r.bottom > 0 && r.top < screenH
-            ) {
-                out.add(NodeItem(node, t, r))
-            }
-        }
+        if (t.isNotEmpty() && hasBox) out.add(NodeItem(node, t, r))
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
-            collectOnScreen(c, out, screenW, screenH, depth + 1)
+            collectOnScreen(c, out, screenW, screenH, depth + 1, maxItems)
         }
     }
 
