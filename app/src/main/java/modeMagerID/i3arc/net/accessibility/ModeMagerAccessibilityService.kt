@@ -23,6 +23,7 @@ import androidx.core.app.NotificationCompat
 import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
+import modeMagerID.i3arc.net.data.FinanceReading
 import modeMagerID.i3arc.net.data.Order
 import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
@@ -32,8 +33,13 @@ import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
-private const val EVENT_DELAY_MS = 300L
-private const val CLICK_COOLDOWN_MS = 8000L
+private const val EVENT_DELAY_MS = 200L
+private const val DETAIL_CLICK_COOLDOWN_MS = 1500L
+private const val OFFER_CLICK_COOLDOWN_MS = 3500L
+private const val ROW_CLICK_COOLDOWN_MS = 3000L
+private const val CLICK_WINDOW_MS = 12000L
+private const val ORDER_RETRY_MS = 350L
+private const val ORDER_WATCH_MS = 25000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
 private const val FINANCE_INTERVAL_MS = 3000L
@@ -53,7 +59,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var nextAllowedAt = 0L
     private var tickScheduled = false
 
-    private val clicked = HashMap<String, Long>()
+    private var urgent = false
+    private var lastOrderSeenAt = 0L
+    private var orderFirstSeenAt = 0L
+
+    private class ClickState(var first: Long, var last: Long, var count: Int)
+    private val clickStates = HashMap<String, ClickState>()
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
 
@@ -67,13 +78,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 handler.postDelayed(this, nextAllowedAt - start)
                 return
             }
+            urgent = false
             try {
                 processScreen()
             } catch (e: Exception) {
                 // Fail-safe: jika ada kesalahan, tidak ada tindakan.
             }
             val cost = SystemClock.elapsedRealtime() - start
-            if (cost > 150L) nextAllowedAt = SystemClock.elapsedRealtime() + cost * 2
+            // Rem hanya untuk layar non-order (mis. Performa); layar order tidak boleh ditunda.
+            if (cost > 150L && !urgent) {
+                nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 500L)
+            }
         }
     }
 
@@ -157,27 +172,68 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun findInDriveRoot(): AccessibilityNodeInfo? {
+    // Semua jendela inDrive (layar utama + dialog/lelang yang bisa berupa jendela terpisah).
+    private fun findInDriveRoots(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
         for (w in windows) {
             val r = w.root ?: continue
-            if (r.packageName?.toString() == INDRIVE_PACKAGE) return r
+            if (r.packageName?.toString() == INDRIVE_PACKAGE) out.add(r)
         }
-        val r = rootInActiveWindow
-        if (r != null && r.packageName?.toString() == INDRIVE_PACKAGE) return r
-        return null
+        if (out.isEmpty()) {
+            val r = rootInActiveWindow
+            if (r != null && r.packageName?.toString() == INDRIVE_PACKAGE) out.add(r)
+        }
+        return out
     }
 
     private fun processScreen() {
-        val root = findInDriveRoot() ?: return
+        val roots = findInDriveRoots()
+        if (roots.isEmpty()) return
+        val root = roots[0]
         val now = SystemClock.elapsedRealtime()
+        val s = AppRepository.settings
 
+        // 1) PRIORITAS: order (lelang / daftar). Dikerjakan lebih dulu, sebelum dump & saldo.
+        if (AppRepository.monitoring) {
+            val all = ArrayList<NodeItem>()
+            for (r in roots) NodeReader.collect(r, all)
+
+            val texts = all.map { it.text }
+            val type = detectType(texts)
+            val button = all.firstOrNull { it.text.startsWith("Terima dengan harga", ignoreCase = true) }
+
+            val onOrderScreen: Boolean
+            val needsRetry: Boolean
+            if (button != null) {
+                onOrderScreen = true
+                needsRetry = handleDetail(all, texts, button, type, s)
+            } else {
+                val list = handleList(all, type, s)
+                onOrderScreen = list.first
+                needsRetry = list.second
+            }
+
+            if (onOrderScreen) {
+                urgent = true
+                nextAllowedAt = 0L
+                if (now - lastOrderSeenAt > 3000L) orderFirstSeenAt = now
+                lastOrderSeenAt = now
+                // Layar order sering terisi bertahap: baca ulang cepat sampai klik berhasil
+                // (atau batas waktu habis), tidak hanya menunggu event berikutnya dari inDrive.
+                if (needsRetry && now - orderFirstSeenAt < ORDER_WATCH_MS && !pending) {
+                    pending = true
+                    handler.postDelayed(task, ORDER_RETRY_MS)
+                }
+                // Layar lelang: fokus ke klik, tunda dump & saldo.
+                if (button != null) return
+            }
+        }
+
+        // 2) Tidak mendesak: dump Node Inspector dan saldo/pendapatan.
         if (now - lastDumpAt > DUMP_INTERVAL_MS) {
             lastDumpAt = now
             AppRepository.updateDump(NodeReader.dump(root))
         }
-
-        val s = AppRepository.settings
-        val monitoring = AppRepository.monitoring
         if (s.showFinance && !tickScheduled) {
             tickScheduled = true
             handler.postDelayed(tick, FINANCE_TICK_MS)
@@ -185,95 +241,109 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val sinceFinance = now - lastFinanceAt
         val needFinance = s.showFinance && sinceFinance > FINANCE_INTERVAL_MS
         if (s.showFinance && !needFinance && !pending) {
-            // Terlalu cepat sejak pembacaan terakhir: jadwalkan satu pembacaan ulang supaya
-            // isi layar yang baru selesai dimuat tetap terbaca (tidak dibuang begitu saja).
+            // Terlalu cepat sejak pembacaan terakhir: jadwalkan satu pembacaan ulang.
             pending = true
             handler.postDelayed(task, FINANCE_INTERVAL_MS - sinceFinance + 100)
         }
-        if (!monitoring && !needFinance) return
-
         if (needFinance) {
             lastFinanceAt = now
             scanFinance(root, s)
         }
-        if (!monitoring) return
-
-        val all = ArrayList<NodeItem>()
-        NodeReader.collect(root, all)
-
-        val texts = all.map { it.text }
-        val type = detectType(texts)
-
-        val button = all.firstOrNull { it.text.startsWith("Terima dengan harga", ignoreCase = true) }
-        if (button != null) {
-            handleDetail(all, texts, button, type, s)
-        } else {
-            handleList(all, type, s)
-        }
     }
 
+    // Satu bacaan saldo/pendapatan beserta ukuran grup tempat ia ditemukan (grup kecil = lebih meyakinkan).
+    private class FinanceCandidate(val reading: FinanceReading, val groupSize: Int)
+
     // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
-    // Cara hemat: cari node berlabel lewat findAccessibilityNodeInfosByText lalu baca sekitarnya saja.
-    // Jika layar tidak mendukung pencarian itu, telusuri layar penuh tapi paling sering tiap 6 detik.
+    // Alur: 1) cari NODE LABEL yang benar-benar label, 2) baca nominal hanya di grup kecil
+    // satu induk dengan label itu, 3) pilih bacaan paling meyakinkan (grup terkecil).
     private fun scanFinance(root: AccessibilityNodeInfo, s: AppSettings) {
         val dm = resources.displayMetrics
         val balanceKeys = FinanceParser.keywordList(s.balanceKeywords)
         val earningsKeys = FinanceParser.keywordList(s.earningsKeywords)
-        val items = ArrayList<NodeItem>()
-        var labelHits = 0
 
-        fun gather(keys: List<String>) {
+        val labels = ArrayList<Pair<AccessibilityNodeInfo, Boolean>>() // (node, true = saldo)
+        var mode = "cepat"
+
+        // 1a) cara hemat: pencarian teks oleh sistem
+        fun findByApi(keys: List<String>, isBalance: Boolean) {
             for (key in keys) {
                 val hits = root.findAccessibilityNodeInfosByText(key) ?: continue
-                for (hit in hits.take(3)) {
-                    labelHits++
-                    var group: AccessibilityNodeInfo = hit
-                    var up = 0
-                    while (up < 2) {
-                        val parent = group.parent ?: break
-                        group = parent
-                        up++
-                    }
-                    NodeReader.collectOnScreen(group, items, dm.widthPixels, dm.heightPixels, 0, 40)
+                for (hit in hits.take(6)) {
+                    val text = FinanceParser.normalize(NodeReader.textOf(hit))
+                    if (FinanceParser.isLabel(text, keys)) labels.add(Pair(hit, isBalance))
                 }
             }
         }
-        gather(balanceKeys)
-        gather(earningsKeys)
+        findByApi(balanceKeys, true)
+        findByApi(earningsKeys, false)
 
-        var mode = "cepat"
-        if (labelHits == 0) {
+        // 1b) cadangan: telusuri layar (paling sering tiap 6 detik) bila pencarian sistem kosong
+        var scanned = 0
+        if (labels.isEmpty()) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastFullScanAt < FULL_SCAN_INTERVAL_MS) return
             lastFullScanAt = now
             mode = "penuh"
+            val items = ArrayList<NodeItem>()
             NodeReader.collectOnScreen(root, items, dm.widthPixels, dm.heightPixels)
+            scanned = items.size
+            for (item in items) {
+                val text = FinanceParser.normalize(item.text)
+                if (FinanceParser.isLabel(text, balanceKeys)) labels.add(Pair(item.node, true))
+                else if (FinanceParser.isLabel(text, earningsKeys)) labels.add(Pair(item.node, false))
+            }
         }
 
-        val sorted = items
-            .distinctBy { it.text + "|" + it.bounds.flattenToString() }
-            .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
-
-        val result = FinanceParser.scan(
-            rawItems = sorted.map { FinanceItem(it.text, it.bounds) },
-            balanceKeys = balanceKeys,
-            earningsKeys = earningsKeys,
-            density = dm.density
-        )
-        AppRepository.updateFinance(result.balance, result.earnings)
+        // 2) + 3) baca nominal di sekitar tiap label, ambil yang terbaik per jenis
+        var bestBalance: FinanceCandidate? = null
+        var bestEarnings: FinanceCandidate? = null
+        for (entry in labels.take(10)) {
+            val cand = readAroundLabel(entry.first, dm.density, dm.widthPixels, dm.heightPixels) ?: continue
+            if (entry.second) {
+                if (isBetter(cand, bestBalance)) bestBalance = cand
+            } else {
+                if (isBetter(cand, bestEarnings)) bestEarnings = cand
+            }
+        }
+        AppRepository.updateFinance(bestBalance?.reading, bestEarnings?.reading)
 
         // Diagnosa singkat yang tampil di Node Inspector.
-        val lows = sorted.map { FinanceParser.normalize(it.text).lowercase() }
-        val labelB = lows.any { TextMatch.anyMatch(it, balanceKeys) }
-        val labelE = lows.any { TextMatch.anyMatch(it, earningsKeys) }
-        val moneyNodes = sorted.count { FinanceParser.parseMoney(FinanceParser.normalize(it.text)) != null }
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
         AppRepository.updateFinanceDebug(
-            time + " | mode " + mode + " | " + sorted.size + " teks, " + moneyNodes + " nominal | label saldo " +
-                (if (labelB) "ada" else "tidak ada") + ", pendapatan " + (if (labelE) "ada" else "tidak ada") +
-                " | hasil saldo=" + (result.balance?.amount?.toString() ?: "x") +
-                " pendapatan=" + (result.earnings?.amount?.toString() ?: "x")
+            time + " | mode " + mode + (if (scanned > 0) " (" + scanned + " teks)" else "") +
+                " | label " + labels.size +
+                " | saldo=" + describe(bestBalance) + " | pendapatan=" + describe(bestEarnings)
         )
+    }
+
+    private fun describe(c: FinanceCandidate?): String =
+        if (c == null) "x" else c.reading.amount.toString() + " [" + c.reading.label + ", grup " + c.groupSize + "]"
+
+    private fun isBetter(c: FinanceCandidate, old: FinanceCandidate?): Boolean =
+        old == null || c.groupSize < old.groupSize ||
+            (c.groupSize == old.groupSize && c.reading.label.length < old.reading.label.length)
+
+    // Naik maksimal 3 tingkat dari label; di tiap tingkat baca grup (subtree) kecil dan cari nominal
+    // yang menempel pada label. Berhenti jika grup terlalu besar (berisi bagian layar lain).
+    private fun readAroundLabel(label: AccessibilityNodeInfo, density: Float, screenW: Int, screenH: Int): FinanceCandidate? {
+        val labelRect = Rect()
+        label.getBoundsInScreen(labelRect)
+        var group: AccessibilityNodeInfo = label
+        for (level in 1..3) {
+            val parent = group.parent ?: break
+            group = parent
+            val items = ArrayList<NodeItem>()
+            NodeReader.collectOnScreen(group, items, screenW, screenH, 0, 30)
+            if (items.size >= 30) break
+            val sorted = items.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+            val fin = sorted.map { FinanceItem(FinanceParser.normalize(it.text), it.bounds) }
+            val idx = fin.indexOfFirst { it.bounds == labelRect }
+            if (idx < 0) continue
+            val amount = FinanceParser.amountFor(fin, idx, density) ?: continue
+            return FinanceCandidate(FinanceReading(FinanceParser.cleanLabel(fin[idx].text), amount), fin.size)
+        }
+        return null
     }
 
     private fun detectType(texts: List<String>): OrderType {
@@ -286,13 +356,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     // Layar detail / lelangan: ada tombol "Terima dengan harga RpX".
+    // Mengembalikan true jika perlu dibaca ulang segera (data belum lengkap / klik belum terbukti berhasil).
     private fun handleDetail(
         all: List<NodeItem>,
         texts: List<String>,
         button: NodeItem,
         type: OrderType,
         s: AppSettings
-    ) {
+    ): Boolean {
         var price = OrderParser.parsePriceRp(button.text)
 
         // Validasi: harga di tombol harus sama dengan salah satu teks harga di layar.
@@ -315,33 +386,49 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val decision = OrderFilterEngine.shouldProcessOrder(order, s)
         val sig = signature(order)
         var reason = decision.reason
+        // Data belum terbaca lengkap -> coba lagi sebentar lagi.
+        var needsRetry = decision.status == OrderStatus.UNREADABLE
 
         if (decision.status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
                 val offer = findHighestOffer(all, price)
                 if (offer == null) {
                     reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
-                } else if (canClick("tawar|" + sig)) {
-                    val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
-                    reason = if (clickNode(offer.node)) {
-                        "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
-                    } else {
-                        "Lolos, tetapi klik gagal"
+                    needsRetry = true
+                } else {
+                    when (clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 2)) {
+                        0 -> {
+                            val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
+                            reason = if (clickNode(offer.node)) {
+                                "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
+                            } else {
+                                "Lolos, tetapi klik gagal"
+                            }
+                            needsRetry = true
+                        }
+                        1 -> needsRetry = true
+                        else -> needsRetry = false
                     }
                 }
             } else if (OrderFilterEngine.isAuctionAllowed(s)) {
-                if (canClick("terima|" + sig)) {
-                    reason = if (clickNode(button.node)) {
-                        "Lolos, Terima diklik otomatis"
-                    } else {
-                        "Lolos, tetapi klik gagal"
+                when (clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 4)) {
+                    0 -> {
+                        reason = if (clickNode(button.node)) {
+                            "Lolos, Terima diklik otomatis"
+                        } else {
+                            "Lolos, tetapi klik gagal"
+                        }
+                        needsRetry = true
                     }
+                    1 -> needsRetry = true
+                    else -> needsRetry = false
                 }
             } else {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
             }
         }
         record(sig, order, decision.status, reason + destinationNote(order, s))
+        return needsRetry
     }
 
     // Cari tombol harga tawaran tertinggi (di bawah "Tawarkan ongkos Anda").
@@ -360,11 +447,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     // Layar daftar: tiap baris order punya teks jarak berawalan "~".
-    private fun handleList(all: List<NodeItem>, type: OrderType, s: AppSettings) {
+    // Mengembalikan Pair(adaBarisOrder, perluBacaUlang).
+    private fun handleList(all: List<NodeItem>, type: OrderType, s: AppSettings): Pair<Boolean, Boolean> {
         val distanceItems = all.filter { OrderParser.isPickupDistanceText(it.text) }
-        if (distanceItems.isEmpty()) return
+        if (distanceItems.isEmpty()) return Pair(false, false)
 
         var clickedOne = false
+        var needsRetry = false
         for (d in distanceItems) {
             if (clickedOne) break // layar sudah berpindah ke detail, hentikan proses baris lain
 
@@ -386,13 +475,18 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             var reason = decision.reason
 
             if (decision.status == OrderStatus.PASSED) {
-                if (canClick("row|" + sig)) {
-                    if (clickNode(d.node)) {
-                        clickedOne = true
-                        reason = "Lolos, order dibuka otomatis"
-                    } else {
-                        reason = "Lolos, tetapi klik gagal"
+                when (clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 3)) {
+                    0 -> {
+                        if (clickNode(d.node)) {
+                            clickedOne = true
+                            reason = "Lolos, order dibuka otomatis"
+                        } else {
+                            reason = "Lolos, tetapi klik gagal"
+                            needsRetry = true
+                        }
                     }
+                    1 -> needsRetry = true
+                    else -> { }
                 }
             } else if (decision.status == OrderStatus.REJECTED && s.autoSkipOrder) {
                 // Tidak memenuhi kriteria sama sekali -> geser (swipe) ke KANAN agar dilewati.
@@ -406,6 +500,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
             record(sig, order, decision.status, reason + destinationNote(order, s))
         }
+        return Pair(true, needsRetry)
     }
 
     // Naik dari node jarak sampai baris order (berhenti sebelum memuat 2 jarak),
@@ -441,13 +536,22 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun signature(o: ScreenOrder): String =
         "" + o.priceRp + "|" + o.pickupDistanceM + "|" + o.rating + "|" + o.reviews
 
-    private fun canClick(key: String): Boolean {
+    // 0 = boleh klik sekarang, 1 = masih jeda (coba lagi nanti), 2 = batas percobaan habis.
+    // Jeda pendek + batas percobaan: klik yang tidak "kena" bisa diulang cepat, tanpa spam.
+    private fun clickGate(key: String, cooldownMs: Long, maxAttempts: Int): Int {
         val now = SystemClock.elapsedRealtime()
-        if (clicked.size > 200) clicked.clear()
-        val last = clicked[key]
-        if (last != null && now - last < CLICK_COOLDOWN_MS) return false
-        clicked[key] = now
-        return true
+        if (clickStates.size > 200) clickStates.clear()
+        var st = clickStates[key]
+        if (st != null && now - st.first > CLICK_WINDOW_MS) st = null
+        if (st == null) {
+            clickStates[key] = ClickState(now, now, 1)
+            return 0
+        }
+        if (st.count >= maxAttempts) return 2
+        if (now - st.last < cooldownMs) return 1
+        st.last = now
+        st.count++
+        return 0
     }
 
     private fun canSkip(key: String): Boolean {

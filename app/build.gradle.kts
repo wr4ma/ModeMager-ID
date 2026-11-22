@@ -11,8 +11,8 @@ android {
         applicationId = "modeMagerID.i3arc.net"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "1.2.10"
+        versionCode = 16
+        versionName = "1.3.1"
     }
 
     signingConfigs {

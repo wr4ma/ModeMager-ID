@@ -349,7 +349,7 @@ fun DashboardScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Hanya alamat TUJUAN yang diperiksa, alamat penjemputan diabaikan. Pencocokan dimulai dari awal kata. Blacklist selalu menang jika bentrok dengan whitelist. Tujuan yang dipakai tercatat di Riwayat.",
+                        text = "Hanya alamat TUJUAN yang diperiksa, alamat penjemputan diabaikan. Pencocokan dimulai dari awal kata. Blacklist selalu menang jika bentrok dengan whitelist.",
                         color = c.textSecondary,
                         fontSize = 12.sp
                     )

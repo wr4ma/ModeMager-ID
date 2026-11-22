@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.data.AppRepository
+import modeMagerID.i3arc.net.ui.bookkeeping.BookkeepingScreen
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
-import modeMagerID.i3arc.net.ui.history.HistoryScreen
 import modeMagerID.i3arc.net.ui.settings.SettingsScreen
 import modeMagerID.i3arc.net.ui.splash.SplashScreen
 import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
@@ -125,7 +125,7 @@ fun MainApp(vm: MainViewModel) {
     val tabs = remember {
         listOf(
             TabItem("Home", Icons.Filled.Home),
-            TabItem("Riwayat", Icons.AutoMirrored.Filled.List),
+            TabItem("Pembukuan", Icons.AutoMirrored.Filled.List),
             TabItem("Pengaturan", Icons.Filled.Settings)
         )
     }
@@ -167,7 +167,7 @@ fun MainApp(vm: MainViewModel) {
         ) { t ->
             when (t) {
                 0 -> DashboardScreen(vm = vm)
-                1 -> HistoryScreen(vm = vm)
+                1 -> BookkeepingScreen()
                 else -> SettingsScreen(vm = vm)
             }
         }

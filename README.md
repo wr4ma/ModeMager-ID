@@ -308,3 +308,18 @@ Changelog 1.2.2
 Changelog 1.2.3
 
 * Penanda "data lama" pada saldo/pendapatan yang tersimpan, dan tombol hapus cache di Pengaturan.
+
+⸻
+
+Changelog 1.3.0
+
+* Layar lelang: order dibaca ulang cepat (350 ms, maks 25 dtk) sampai klik Terima/Tawar berhasil,
+  jeda klik dipersingkat dan dibatasi jumlah percobaannya, order diproses lebih dulu daripada
+  saldo/dump, dan semua jendela inDrive dibaca (bukan hanya yang pertama).
+* Tab Riwayat diganti Pembukuan (Coming soon).
+
+Changelog 1.3.1
+
+* Pembacaan saldo/pendapatan ditulis ulang: label harus label sungguhan (bukan "Saldo kurang. Tambah dana"),
+  nominal dicari hanya di grup kecil yang satu induk dengan label, "Gol: Rp..." diabaikan,
+  dan bacaan terbaik dipilih (tidak lagi "yang pertama menang").
