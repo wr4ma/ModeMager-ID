@@ -21,6 +21,21 @@ object AppRepository {
     var serviceConnected by mutableStateOf(false)
         private set
 
+    /** Ringkasan hasil pembacaan saldo/pendapatan terakhir (untuk diagnosa di Node Inspector). */
+    var financeDebug by mutableStateOf("Belum ada pembacaan")
+        private set
+
+    /** Hapus saldo & pendapatan tersimpan (cache), lalu tunggu pembacaan baru dari layar. */
+    fun clearFinance() {
+        finance = FinanceSnapshot()
+        financeDebug = "Cache dihapus, menunggu pembacaan baru"
+        appContext?.let { SettingsStore.saveFinance(it, finance) }
+    }
+
+    fun updateFinanceDebug(text: String) {
+        financeDebug = text
+    }
+
     /** Saldo & pendapatan terakhir yang terbaca dari layar inDrive. */
     var finance by mutableStateOf(FinanceSnapshot())
         private set

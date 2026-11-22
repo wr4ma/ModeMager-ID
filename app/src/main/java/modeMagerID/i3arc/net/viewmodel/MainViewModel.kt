@@ -17,6 +17,11 @@ class MainViewModel : ViewModel() {
     val monitoring: Boolean
         get() = AppRepository.monitoring
 
+    fun clearFinance() = AppRepository.clearFinance()
+
+    val financeDebug: String
+        get() = AppRepository.financeDebug
+
     val serviceConnected: Boolean
         get() = AppRepository.serviceConnected
 

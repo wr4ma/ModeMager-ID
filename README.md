@@ -296,3 +296,15 @@ Changelog 1.2.1
   dimuat tetap terbaca, dan pencarian nominal lebih ketat.
 * Whitelist/Blacklist alamat kini hanya memeriksa alamat TUJUAN (bukan penjemputan).
   Tujuan yang terbaca dicatat di Riwayat dengan format [tujuan: ...].
+
+⸻
+
+Changelog 1.2.2
+
+* Saldo/pendapatan dibaca ulang tiap 4 detik selama inDrive terbuka (layar diam tetap diperbarui).
+* Pembacaan tidak lagi bergantung pada isVisibleToUser; memakai posisi node di layar.
+* Node Inspector menampilkan diagnosa "Baca saldo: ..." dan Home menampilkan nomor versi.
+
+Changelog 1.2.3
+
+* Penanda "data lama" pada saldo/pendapatan yang tersimpan, dan tombol hapus cache di Pengaturan.

@@ -37,6 +37,34 @@ object NodeReader {
         }
     }
 
+    /**
+     * Seperti [collect], tetapi tidak memangkas cabang berdasarkan isVisibleToUser (beberapa layar
+     * inDrive melaporkannya tidak konsisten). Node dianggap tampil jika kotaknya berada di layar.
+     */
+    fun collectOnScreen(
+        node: AccessibilityNodeInfo,
+        out: MutableList<NodeItem>,
+        screenW: Int,
+        screenH: Int,
+        depth: Int = 0
+    ) {
+        if (out.size >= 600 || depth > MAX_DEPTH) return
+        val t = textOf(node)
+        if (t.isNotEmpty()) {
+            val r = Rect()
+            node.getBoundsInScreen(r)
+            if (r.width() > 0 && r.height() > 0 && r.right > 0 && r.left < screenW &&
+                r.bottom > 0 && r.top < screenH
+            ) {
+                out.add(NodeItem(node, t, r))
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val c = node.getChild(i) ?: continue
+            collectOnScreen(c, out, screenW, screenH, depth + 1)
+        }
+    }
+
     /** Semua teks dalam subtree sebuah node. */
     fun subtreeTexts(node: AccessibilityNodeInfo): List<String> {
         val items = ArrayList<NodeItem>()

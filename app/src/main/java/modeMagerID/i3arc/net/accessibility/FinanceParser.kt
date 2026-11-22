@@ -36,7 +36,7 @@ object FinanceParser {
         text.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
     // Spasi khusus (NBSP, narrow NBSP) dan penanda arah teks sering dipakai pada format mata uang.
-    private fun normalize(text: String): String =
+    fun normalize(text: String): String =
         text.replace('\u00A0', ' ').replace('\u202F', ' ').replace('\u2007', ' ')
             .replace("\u200E", "").replace("\u200F", "")
 

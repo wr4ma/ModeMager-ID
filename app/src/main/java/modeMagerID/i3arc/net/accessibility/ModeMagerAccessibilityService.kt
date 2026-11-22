@@ -15,6 +15,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import modeMagerID.i3arc.net.filter.TextMatch
 import androidx.core.app.NotificationCompat
 import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.data.AppRepository
@@ -33,6 +37,7 @@ private const val CLICK_COOLDOWN_MS = 8000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
 private const val FINANCE_INTERVAL_MS = 1500L
+private const val FINANCE_TICK_MS = 4000L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -42,6 +47,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var pending = false
     private var lastDumpAt = 0L
     private var lastFinanceAt = 0L
+    private var tickScheduled = false
+
+    // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
+    private val tick = Runnable {
+        tickScheduled = false
+        task.run()
+    }
     private val clicked = HashMap<String, Long>()
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
@@ -119,6 +131,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(task)
+        handler.removeCallbacks(tick)
         AppRepository.updateServiceConnected(false)
         try {
             stopForeground(true)
@@ -149,6 +162,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         val s = AppRepository.settings
         val monitoring = AppRepository.monitoring
+        if (s.showFinance && !tickScheduled) {
+            tickScheduled = true
+            handler.postDelayed(tick, FINANCE_TICK_MS)
+        }
         val sinceFinance = now - lastFinanceAt
         val needFinance = s.showFinance && sinceFinance > FINANCE_INTERVAL_MS
         if (s.showFinance && !needFinance && !pending) {
@@ -159,14 +176,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         if (!monitoring && !needFinance) return
 
-        val all = ArrayList<NodeItem>()
-        NodeReader.collect(root, all)
-
         if (needFinance) {
             lastFinanceAt = now
-            scanFinance(all, s)
+            scanFinance(root, s)
         }
         if (!monitoring) return
+
+        val all = ArrayList<NodeItem>()
+        NodeReader.collect(root, all)
 
         val texts = all.map { it.text }
         val type = detectType(texts)
@@ -180,14 +197,33 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
-    private fun scanFinance(all: List<NodeItem>, s: AppSettings) {
+    private fun scanFinance(root: AccessibilityNodeInfo, s: AppSettings) {
+        val dm = resources.displayMetrics
+        val items = ArrayList<NodeItem>()
+        NodeReader.collectOnScreen(root, items, dm.widthPixels, dm.heightPixels)
+
+        val balanceKeys = FinanceParser.keywordList(s.balanceKeywords)
+        val earningsKeys = FinanceParser.keywordList(s.earningsKeywords)
         val result = FinanceParser.scan(
-            rawItems = all.map { FinanceItem(it.text, it.bounds) },
-            balanceKeys = FinanceParser.keywordList(s.balanceKeywords),
-            earningsKeys = FinanceParser.keywordList(s.earningsKeywords),
-            density = resources.displayMetrics.density
+            rawItems = items.map { FinanceItem(it.text, it.bounds) },
+            balanceKeys = balanceKeys,
+            earningsKeys = earningsKeys,
+            density = dm.density
         )
         AppRepository.updateFinance(result.balance, result.earnings)
+
+        // Diagnosa singkat yang tampil di Node Inspector.
+        val lows = items.map { FinanceParser.normalize(it.text).lowercase() }
+        val labelB = lows.any { TextMatch.anyMatch(it, balanceKeys) }
+        val labelE = lows.any { TextMatch.anyMatch(it, earningsKeys) }
+        val moneyNodes = items.count { FinanceParser.parseMoney(FinanceParser.normalize(it.text)) != null }
+        val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        AppRepository.updateFinanceDebug(
+            time + " | " + items.size + " teks, " + moneyNodes + " nominal | label saldo " +
+                (if (labelB) "ada" else "tidak ada") + ", pendapatan " + (if (labelE) "ada" else "tidak ada") +
+                " | hasil saldo=" + (result.balance?.amount?.toString() ?: "x") +
+                " pendapatan=" + (result.earnings?.amount?.toString() ?: "x")
+        )
     }
 
     private fun detectType(texts: List<String>): OrderType {

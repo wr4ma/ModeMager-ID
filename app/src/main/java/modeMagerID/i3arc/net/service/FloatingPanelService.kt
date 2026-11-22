@@ -3,9 +3,11 @@ package modeMagerID.i3arc.net.service
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -62,7 +64,8 @@ class FloatingPanelService : Service() {
     private var panel: LinearLayout? = null
     private var statusText: TextView? = null
     private var featuresText: TextView? = null
-    private var countersText: TextView? = null
+    private var batteryText: TextView? = null
+    private var lastBattery = ""
     private var financeBox: LinearLayout? = null
     private var balanceTitle: TextView? = null
     private var balanceValue: TextView? = null
@@ -70,12 +73,12 @@ class FloatingPanelService : Service() {
     private var earningsValue: TextView? = null
     private var financeTime: TextView? = null
     private var lastFinance = ""
+    private var lastFinanceTime = ""
     private var toggleButton: TextView? = null
     private var toggleBg: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
     private var collapsed = false
     private var lastFeatures = ""
-    private var lastCounters = ""
     private var lastStatus = ""
 
     private val refresh = object : Runnable {
@@ -128,7 +131,24 @@ class FloatingPanelService : Service() {
         title.setTextColor(colorAccent)
         title.textSize = 13f
         title.setTypeface(title.typeface, Typeface.BOLD)
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(title, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        // Persentase baterai tepat di sebelah judul
+        val battery = TextView(this)
+        battery.textSize = 11f
+        battery.setTextColor(colorMuted)
+        battery.setTypeface(battery.typeface, Typeface.BOLD)
+        val batteryLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        batteryLp.leftMargin = dp(8)
+        header.addView(battery, batteryLp)
+        batteryText = battery
+
+        // Pengisi ruang agar tombol tutup tetap di kanan
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
         val close = TextView(this)
         close.text = "✕"
@@ -201,12 +221,7 @@ class FloatingPanelService : Service() {
         root.addView(features)
         featuresText = features
 
-        val counters = TextView(this)
-        counters.textSize = 10f
-        counters.setTextColor(colorMuted)
-        counters.setPadding(0, dp(6), 0, dp(6))
-        root.addView(counters)
-        countersText = counters
+        features.setPadding(0, dp(4), 0, dp(8))
 
         val toggle = TextView(this)
         toggle.gravity = Gravity.CENTER
@@ -283,15 +298,42 @@ class FloatingPanelService : Service() {
         handler.post(refresh)
     }
 
+    // Level baterai dari broadcast sticky (tidak perlu mendaftarkan receiver).
+    private fun readBattery(): Pair<Int, Boolean>? {
+        val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+        val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return Pair(level * 100 / scale, charging)
+    }
+
     private fun updatePanel(force: Boolean = false) {
+        val bat = readBattery()
+        val batStr = if (bat == null) "" else (if (bat.second) "⚡" else "") + bat.first + "%"
+        if (force || batStr != lastBattery) {
+            lastBattery = batStr
+            batteryText?.text = batStr
+            batteryText?.setTextColor(
+                when {
+                    bat == null -> colorMuted
+                    bat.second -> colorSuccess
+                    bat.first <= 15 -> colorError
+                    else -> colorMuted
+                }
+            )
+        }
+
         val s = AppRepository.settings
         val on = AppRepository.monitoring
         val connected = AppRepository.serviceConnected
 
         val status = when {
-            !connected -> "● SERVICE MATI"
-            on -> "● MONITORING ON"
-            else -> "● MONITORING OFF"
+            !connected -> "● SERVICE OFF"
+            on -> "● SERVICE ON"
+            else -> "● SERVICE OFF"
         }
         val features = ArrayList<String>()
         if (s.autoAuction) features.add("Auto Terima Order")
@@ -313,11 +355,6 @@ class FloatingPanelService : Service() {
             features.joinToString("\n") { "✓ " + it }
         }
 
-        val orders = AppRepository.orders
-        val passed = orders.count { it.status == modeMagerID.i3arc.net.data.OrderStatus.PASSED }
-        val rejected = orders.count { it.status == modeMagerID.i3arc.net.data.OrderStatus.REJECTED }
-        val countersStr = "Terdeteksi " + orders.size + " · Lolos " + passed + " · Ditolak " + rejected
-
         // Hanya sentuh View jika ada perubahan, supaya panel tetap ringan.
         if (force || status != lastStatus) {
             lastStatus = status
@@ -334,10 +371,6 @@ class FloatingPanelService : Service() {
             lastFeatures = featuresStr
             featuresText?.text = featuresStr
         }
-        if (force || countersStr != lastCounters) {
-            lastCounters = countersStr
-            countersText?.text = countersStr
-        }
         // Saldo & pendapatan (tetap tampil saat panel dilipat)
         financeBox?.visibility = if (s.showFinance) View.VISIBLE else View.GONE
         if (s.showFinance) {
@@ -349,17 +382,27 @@ class FloatingPanelService : Service() {
                 balanceValue?.text = f.balance?.let { formatMoney(it) } ?: "—"
                 earningsTitle?.text = if (f.earningsLabel.isNotBlank()) f.earningsLabel.uppercase() else "PENDAPATAN"
                 earningsValue?.text = f.earnings?.let { formatMoney(it) } ?: "—"
-                financeTime?.text = if (f.updatedAt > 0L) {
-                    "diperbarui " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.updatedAt))
-                } else {
-                    "buka layar saldo/pendapatan di inDrive"
-                }
+            }
+            // Cap waktu dihitung ulang tiap putaran agar penanda "data lama" ikut berubah.
+            val f2 = AppRepository.finance
+            val ageMs = System.currentTimeMillis() - f2.updatedAt
+            val timeText = when {
+                f2.updatedAt <= 0L -> "buka layar saldo/pendapatan di inDrive"
+                ageMs > 12 * 60 * 60 * 1000L ->
+                    "DATA LAMA · " + SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(f2.updatedAt))
+                ageMs > 10 * 60 * 1000L ->
+                    "lama · " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f2.updatedAt))
+                else -> "diperbarui " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f2.updatedAt))
+            }
+            if (force || timeText != lastFinanceTime) {
+                lastFinanceTime = timeText
+                financeTime?.text = timeText
+                financeTime?.setTextColor(if (ageMs > 10 * 60 * 1000L && f2.updatedAt > 0L) colorError else colorMuted)
             }
         }
 
         val vis = if (collapsed) View.GONE else View.VISIBLE
         featuresText?.visibility = vis
-        countersText?.visibility = vis
 
         toggleButton?.text = if (on) "STOP" else "START"
         toggleButton?.setTextColor(if (on) colorText else colorDark)

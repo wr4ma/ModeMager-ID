@@ -79,6 +79,13 @@ fun DashboardScreen(
     val accessibilityOn = remember(tick) { isAccessibilityEnabled(context) }
     val overlayOn = remember(tick) { canDrawOverlay(context) }
     val connected = vm.serviceConnected
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
+    }
 
     key(vm.resetCount) {
         LazyColumn(
@@ -108,7 +115,7 @@ fun DashboardScreen(
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(text = "Indrive", color = c.textSecondary, fontSize = 13.sp)
+                        Text(text = "Indrive  ·  v" + versionName, color = c.textSecondary, fontSize = 13.sp)
                     }
                     StatusPill(
                         text = when {
@@ -351,7 +358,7 @@ fun DashboardScreen(
 
             // Node Inspector
             item(key = "inspector") {
-                NodeInspectorCard(lastDump = vm.lastDump, connected = connected)
+                NodeInspectorCard(lastDump = vm.lastDump, connected = connected, financeDebug = vm.financeDebug)
             }
         }
     }
@@ -379,7 +386,7 @@ private fun FilterBlock(
 }
 
 @Composable
-private fun NodeInspectorCard(lastDump: String, connected: Boolean) {
+private fun NodeInspectorCard(lastDump: String, connected: Boolean, financeDebug: String) {
     val c = ModeTheme.colors
     val clipboard = LocalClipboardManager.current
     var expanded by remember { mutableStateOf(false) }
@@ -415,6 +422,13 @@ private fun NodeInspectorCard(lastDump: String, connected: Boolean) {
                 modifier = Modifier.graphicsLayer { rotationZ = rotation }
             )
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Baca saldo: " + financeDebug,
+            color = c.textSecondary,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace
+        )
         AnimatedVisibility(
             visible = expanded,
             enter = expandVertically(tween(200)) + fadeIn(tween(200)),

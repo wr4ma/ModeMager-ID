@@ -57,7 +57,7 @@ import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
 private const val APP_DEVELOPER = "wr4ma"
-private const val APP_VERSION = "1.2.1"
+private const val APP_VERSION = "1.2.5"
 private const val APP_DESCRIPTION =
     "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 
@@ -135,6 +135,15 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 enabled = s.showFinance,
                 modifier = Modifier.fillMaxWidth(),
                 onTextChange = { t -> vm.updateSettings { st -> st.copy(earningsKeywords = t) } }
+            )
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = "Hapus saldo & pendapatan tersimpan",
+                onClick = {
+                    vm.clearFinance()
+                    Toast.makeText(context, "Dihapus. Buka tab Performa di inDrive untuk membaca ulang", Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(6.dp))
             Text(
