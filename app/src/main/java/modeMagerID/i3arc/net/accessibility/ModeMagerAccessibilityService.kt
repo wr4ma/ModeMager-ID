@@ -54,7 +54,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var tickScheduled = false
 
     // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
-    private val tick = Runnable {
+    private val tick: Runnable = Runnable {
         tickScheduled = false
         task.run()
     }
@@ -62,7 +62,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
 
-    private val task = Runnable {
+    private val task: Runnable = Runnable {
         pending = false
         val start = SystemClock.elapsedRealtime()
         if (start < nextAllowedAt) {
