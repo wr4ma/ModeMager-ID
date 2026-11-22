@@ -53,31 +53,34 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var nextAllowedAt = 0L
     private var tickScheduled = false
 
-    // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
-    private val tick: Runnable = Runnable {
-        tickScheduled = false
-        task.run()
-    }
     private val clicked = HashMap<String, Long>()
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
 
-    private val task: Runnable = Runnable {
-        pending = false
-        val start = SystemClock.elapsedRealtime()
-        if (start < nextAllowedAt) {
-            // Pembacaan sebelumnya berat: tunda agar inDrive tidak tertahan (mis. loading tak selesai).
-            pending = true
-            handler.postDelayed(task, nextAllowedAt - start)
-            return@Runnable
+    private val task: Runnable = object : Runnable {
+        override fun run() {
+            pending = false
+            val start = SystemClock.elapsedRealtime()
+            if (start < nextAllowedAt) {
+                // Pembacaan sebelumnya berat: tunda agar inDrive tidak tertahan (mis. loading tak selesai).
+                pending = true
+                handler.postDelayed(this, nextAllowedAt - start)
+                return
+            }
+            try {
+                processScreen()
+            } catch (e: Exception) {
+                // Fail-safe: jika ada kesalahan, tidak ada tindakan.
+            }
+            val cost = SystemClock.elapsedRealtime() - start
+            if (cost > 150L) nextAllowedAt = SystemClock.elapsedRealtime() + cost * 2
         }
-        try {
-            processScreen()
-        } catch (e: Exception) {
-            // Fail-safe: jika ada kesalahan, tidak ada tindakan.
-        }
-        val cost = SystemClock.elapsedRealtime() - start
-        if (cost > 150L) nextAllowedAt = SystemClock.elapsedRealtime() + cost * 2
+    }
+
+    // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
+    private val tick: Runnable = Runnable {
+        tickScheduled = false
+        task.run()
     }
 
     override fun onServiceConnected() {
