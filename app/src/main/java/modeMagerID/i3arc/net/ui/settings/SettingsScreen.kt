@@ -57,7 +57,7 @@ import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
 private const val APP_DEVELOPER = "wr4ma"
-private const val APP_VERSION = "1.2.5"
+private const val APP_VERSION = "1.2.6"
 private const val APP_DESCRIPTION =
     "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 

@@ -116,7 +116,6 @@ class FloatingPanelService : Service() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(dp(12), dp(10), dp(12), dp(12))
-        root.minimumWidth = dp(170)
         val bg = roundedBg(colorBg, 18)
         bg.setStroke(dp(1), colorBorder)
         root.background = bg
@@ -245,8 +244,10 @@ class FloatingPanelService : Service() {
         ))
         toggleButton = toggle
 
+        // Lebar tetap supaya ukuran panel konsisten (tidak melebar mengikuti isi/weight).
+        val panelWidth = minOf(dp(210), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
