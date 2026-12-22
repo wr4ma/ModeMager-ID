@@ -1,11 +1,13 @@
 package modeMagerID.i3arc.net.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,8 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -262,6 +263,93 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
 }
 
 @Composable
+fun CyberpunkSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ModeTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val trackBg by animateColorAsState(
+        targetValue = if (checked) c.accent.copy(alpha = 0.16f) else c.surface2,
+        animationSpec = tween(140),
+        label = "cyberTrackBg"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = if (checked) c.accent else c.border,
+        animationSpec = tween(140),
+        label = "cyberBorder"
+    )
+    val thumbBg by animateColorAsState(
+        targetValue = if (checked) c.accent else c.textSecondary.copy(alpha = 0.55f),
+        animationSpec = tween(140),
+        label = "cyberThumb"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 32.dp else 3.dp,
+        animationSpec = tween(140),
+        label = "cyberOffset"
+    )
+
+    Box(
+        modifier = modifier
+            .width(64.dp)
+            .height(26.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(trackBg)
+            .border(1.dp, borderCol, RoundedCornerShape(4.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Terminal ON / OFF background indicators
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ON",
+                color = if (checked) c.accent else Color.Transparent,
+                fontSize = 9.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "OFF",
+                color = if (!checked) c.textSecondary else Color.Transparent,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Rectangular cyberpunk sliding block
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(29.dp)
+                .height(20.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(thumbBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (checked) "||" else "--",
+                color = if (checked) OnAccent else c.background,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
 fun ToggleRow(
     title: String,
     subtitle: String? = null,
@@ -274,7 +362,7 @@ fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -308,17 +396,9 @@ fun ToggleRow(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Switch(
+        CyberpunkSwitch(
             checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = OnAccent,
-                checkedTrackColor = c.accent,
-                checkedBorderColor = c.accent,
-                uncheckedThumbColor = c.textSecondary,
-                uncheckedTrackColor = c.surface2,
-                uncheckedBorderColor = c.border
-            )
+            onCheckedChange = onChange
         )
     }
 }

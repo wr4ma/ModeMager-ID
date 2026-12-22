@@ -332,6 +332,7 @@ class FloatingPanelService : Service() {
         if (s.autoOfferHighest) features.add("Tawar Tertinggi")
         if (s.autoCourier) features.add("Auto Kurir")
         if (s.autoSkipOrder) features.add("Auto Skip")
+        if (s.autoRefreshOrder) features.add("Auto Refresh")
         if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
         if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating))
@@ -353,7 +354,8 @@ class FloatingPanelService : Service() {
         val featuresStr = if (features.isEmpty()) {
             "// NO ACTIVE FILTER"
         } else {
-            features.joinToString("\n") { "[✓] " + it }
+            features.joinToString("
+") { "[✓] " + it }
         }
 
         if (force || status != lastStatus) {

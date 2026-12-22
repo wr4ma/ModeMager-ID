@@ -64,6 +64,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var scheduledActionAt = 0L
     private var lastWarningHandledAt = 0L
 
+    private var refreshScheduled = false
+    private var lastRefreshAt = 0L
+
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
     private val recorded = HashMap<String, Long>()
@@ -92,6 +95,56 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             if (cost > 150L && !urgent) {
                 nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 350L)
             }
+        }
+    }
+
+    private val autoRefreshRunnable = object : Runnable {
+        override fun run() {
+            refreshScheduled = false
+            val s = AppRepository.settings
+            if (!AppRepository.monitoring || !s.autoRefreshOrder) return
+            if (AppRepository.remainingCooldownSec() > 0) return
+
+            val winEntries = findInDriveWindows()
+            if (winEntries.isEmpty()) return
+
+            val dm = resources.displayMetrics
+            val allItems = ArrayList<NodeItem>()
+            for (entry in winEntries) {
+                NodeReader.collect(entry.root, allItems, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
+            }
+
+            // Do not pull-to-refresh if warning dialog is open or on order detail/offer screen
+            if (detectAntiBotWarning(allItems) != null) return
+            if (findAcceptButton(allItems) != null) return
+            if (findSubmitOfferButton(allItems) != null) return
+
+            val roots = winEntries.map { it.root }
+            val primaryWinBounds = winEntries[0].bounds
+            val cards = collectOrderCards(roots, allItems)
+            val isListScreen = cards.isNotEmpty() || isOrderListScreen(roots, allItems)
+
+            if (isListScreen) {
+                performPullToRefresh(primaryWinBounds, humanize = s.humanizeInput)
+                lastRefreshAt = SystemClock.elapsedRealtime()
+                scheduleAutoRefresh()
+            }
+        }
+    }
+
+    private fun scheduleAutoRefresh() {
+        if (refreshScheduled) return
+        val s = AppRepository.settings
+        if (!AppRepository.monitoring || !s.autoRefreshOrder) return
+        val delayMs = Random.nextLong(1000L, 2001L)
+        refreshScheduled = true
+        handler.postDelayed(autoRefreshRunnable, delayMs)
+    }
+
+    private fun cancelAutoRefresh() {
+        if (refreshScheduled) {
+            handler.removeCallbacks(autoRefreshRunnable)
+            refreshScheduled = false
         }
     }
 
@@ -226,9 +279,64 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isOrderListScreen(roots: List<AccessibilityNodeInfo>, items: List<NodeItem>): Boolean {
+        val joined = items.joinToString(" ") { it.text }.lowercase()
+        val hasListMarker = joined.contains("permintaan order") ||
+            joined.contains("daftar order") ||
+            joined.contains("mencari order") ||
+            joined.contains("online") ||
+            items.any {
+                it.viewId.contains("order_list", ignoreCase = true) ||
+                    it.viewId.contains("orders_recycler", ignoreCase = true) ||
+                    it.viewId.contains("swipe_refresh", ignoreCase = true) ||
+                    it.viewId.contains("item_order", ignoreCase = true)
+            }
+        if (hasListMarker) return true
+
+        var hasScrollableList = false
+        fun walk(n: AccessibilityNodeInfo, depth: Int) {
+            if (hasScrollableList || depth > 25) return
+            val cls = n.className?.toString() ?: ""
+            if (n.isScrollable && (cls.contains("RecyclerView") || cls.contains("SwipeRefreshLayout"))) {
+                hasScrollableList = true
+                return
+            }
+            for (i in 0 until n.childCount) {
+                val c = n.getChild(i) ?: continue
+                walk(c, depth + 1)
+            }
+        }
+        for (r in roots) walk(r, 0)
+        return hasScrollableList
+    }
+
+    private fun performPullToRefresh(winBounds: Rect, humanize: Boolean): Boolean {
+        val w = winBounds.width()
+        val h = winBounds.height()
+        if (w < 120 || h < 240) return false
+
+        val startX = winBounds.left + (if (humanize) w * Random.nextDouble(0.42, 0.58).toFloat() else w * 0.50f)
+        val endX = (startX + (if (humanize) Random.nextDouble(-16.0, 16.0).toFloat() else 0f))
+            .coerceIn((winBounds.left + 20).toFloat(), (winBounds.right - 20).toFloat())
+        val startY = winBounds.top + (if (humanize) h * Random.nextDouble(0.28, 0.36).toFloat() else h * 0.31f)
+        val endY = winBounds.top + (if (humanize) h * Random.nextDouble(0.68, 0.78).toFloat() else h * 0.73f)
+        val midX = (startX + endX) * 0.5f + (if (humanize) Random.nextDouble(-10.0, 10.0).toFloat() else 0f)
+        val midY = (startY + endY) * 0.5f
+        val duration = if (humanize) Random.nextLong(240L, 360L) else 260L
+
+        val path = Path()
+        path.moveTo(startX, startY)
+        path.quadTo(midX, midY, endX, endY)
+        val stroke = GestureDescription.StrokeDescription(path, 0, duration)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
     private fun processScreen(forceDebugImmediate: Boolean) {
         val winEntries = findInDriveWindows()
-        if (winEntries.isEmpty()) return
+        if (winEntries.isEmpty()) {
+            cancelAutoRefresh()
+            return
+        }
         val roots = winEntries.map { it.root }
         val primaryWinBounds = winEntries[0].bounds
         val now = SystemClock.elapsedRealtime()
@@ -243,13 +351,15 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         val warningCloseBtn = detectAntiBotWarning(allItems)
         if (warningCloseBtn != null) {
+            cancelAutoRefresh()
             if (now - lastWarningHandledAt > 5000L) {
                 lastWarningHandledAt = now
                 if (s.autoCooldownOnWarning) {
                     AppRepository.triggerAntiDetectCooldown(WARNING_COOLDOWN_DURATION_MS)
                 }
                 debugTrace?.apply {
-                    append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.\n")
+                    append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.
+")
                 }
                 val closeDelay = if (s.humanizeInput) Random.nextLong(420L, 780L) else 250L
                 handler.postDelayed({
@@ -270,11 +380,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         val cooldownSec = AppRepository.remainingCooldownSec()
         if (cooldownSec > 0) {
+            cancelAutoRefresh()
             if (s.debugMode && (forceDebugImmediate || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
                 lastDebugDumpAt = now
                 val report = buildDebugReport(
                     roots, allItems, s,
-                    "[ANTI-DETEKSI COOLDOWN] Sisa ${cooldownSec} detik, klik otomatis ditahan sementara.\n"
+                    "[ANTI-DETEKSI COOLDOWN] Sisa ${cooldownSec} detik, klik otomatis ditahan sementara.
+"
                 )
                 AppRepository.updateDebugDump(report, isOrderScreen = false)
             }
@@ -296,6 +408,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
                 val acceptBtn = findAcceptButton(windowItemsFull)
                 if (acceptBtn != null) {
+                    cancelAutoRefresh()
                     handledAny = true
                     onDetailWindow = true
                     hasOrderContent = true
@@ -320,6 +433,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 handledAny = listResult.first
                 needsRetry = listResult.second
                 if (handledAny) hasOrderContent = true
+
+                // Auto Refresh Order on list screen (even when list is empty or waiting for new orders)
+                if (s.autoRefreshOrder && (handledAny || isOrderListScreen(roots, allItems))) {
+                    scheduleAutoRefresh()
+                } else {
+                    cancelAutoRefresh()
+                }
             }
 
             if (handledAny) {
@@ -333,19 +453,23 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     handler.postDelayed(task, jitterRetry)
                 }
             }
-        } else if (s.debugMode) {
-            val texts = allItems.map { it.text }
-            val dist = OrderParser.findPickupDistanceM(allItems)
-            val price = extractBasePrice(allItems, anyAcceptBtn)
-            val rating = extractRating(allItems, texts)
-            if (anyAcceptBtn != null || dist != null || price != null) {
-                hasOrderContent = true
-                debugTrace?.apply {
-                    append("[PREVIEW MONITOR OFF] price=").append(price)
-                    append(" distM=").append(dist)
-                    append(" rating=").append(rating)
-                    append(" acceptBtn=").append(anyAcceptBtn?.text)
-                    append('\n')
+        } else {
+            cancelAutoRefresh()
+            if (s.debugMode) {
+                val texts = allItems.map { it.text }
+                val dist = OrderParser.findPickupDistanceM(allItems)
+                val price = extractBasePrice(allItems, anyAcceptBtn)
+                val rating = extractRating(allItems, texts)
+                if (anyAcceptBtn != null || dist != null || price != null) {
+                    hasOrderContent = true
+                    debugTrace?.apply {
+                        append("[PREVIEW MONITOR OFF] price=").append(price)
+                        append(" distM=").append(dist)
+                        append(" rating=").append(rating)
+                        append(" acceptBtn=").append(anyAcceptBtn?.text)
+                        append('
+')
+                    }
                 }
             }
         }
@@ -383,36 +507,50 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     ): String {
         val sb = StringBuilder()
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        sb.append("=== MODEMAGER DEBUG REPORT ===\n")
-        sb.append("Waktu: ").append(time).append('\n')
+        sb.append("=== MODEMAGER DEBUG REPORT ===
+")
+        sb.append("Waktu: ").append(time).append('
+')
         sb.append("Monitor: ").append(if (AppRepository.monitoring) "ON" else "OFF")
             .append(" | Service: ").append(if (AppRepository.serviceConnected) "CONNECTED" else "DISCONNECTED")
             .append(" | Pulang: ").append(if (s.homeModeActive) "ON" else "OFF")
-            .append(" | Windows: ").append(roots.size).append('\n')
+            .append(" | Windows: ").append(roots.size).append('
+')
         sb.append("Aksi: Terima=").append(s.autoAuction)
             .append(", TawarMax=").append(s.autoOfferHighest)
             .append(", Kurir=").append(s.autoCourier)
-            .append(", Skip=").append(s.autoSkipOrder).append('\n')
+            .append(", Skip=").append(s.autoSkipOrder)
+            .append(", Refresh=").append(s.autoRefreshOrder).append('
+')
         sb.append("Filter: Harga=").append(if (s.priceFilter) "${s.minPrice}-${s.maxPrice}" else "OFF")
             .append(", Jarak=").append(if (s.distanceFilter) "<=${s.maxDistanceM}m" else "OFF")
             .append(", Rating=").append(if (s.ratingFilter) ">=${s.minRating}" else "OFF")
             .append(", MapWL=").append(if (s.mapWhitelist.enabled) "${s.mapWhitelist.radiusM}m" else "OFF")
             .append(", MapBL=").append(if (s.mapBlacklist.enabled) "${s.mapBlacklist.radiusM}m" else "OFF")
-            .append('\n')
+            .append('
+')
         if (trace.isNotBlank()) {
-            sb.append("\n=== TRACE PARSER & FILTER ===\n")
-            sb.append(trace.trimEnd()).append('\n')
+            sb.append("
+=== TRACE PARSER & FILTER ===
+")
+            sb.append(trace.trimEnd()).append('
+')
         }
-        sb.append("\n=== FLAT ITEMS (${allItems.size}) ===\n")
+        sb.append("
+=== FLAT ITEMS (${allItems.size}) ===
+")
         allItems.take(90).forEachIndexed { idx, item ->
             sb.append(idx).append(". ")
             if (item.viewId.isNotEmpty()) sb.append('#').append(item.viewId).append(' ')
-            sb.append('"').append(item.text.replace('\n', ' ')).append("\" ")
+            sb.append('"').append(item.text.replace('
+', ' ')).append("" ")
                 .append(item.bounds.left).append(',').append(item.bounds.top)
                 .append('-').append(item.bounds.right).append(',').append(item.bounds.bottom)
-                .append('\n')
+                .append('
+')
         }
-        sb.append('\n')
+        sb.append('
+')
         sb.append(NodeReader.dumpDetailed(roots))
         return sb.toString()
     }
@@ -713,13 +851,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
 
         debugTrace?.apply {
-            append("[DETAIL] btn=\"").append(button.text)
-            append("\" price=").append(price)
+            append("[DETAIL] btn="").append(button.text)
+            append("" price=").append(price)
             append(" distM=").append(distance)
             append(" rating=").append(rating)
-            append(" dest=\"").append(destination).append('"')
+            append(" dest="").append(destination).append('"')
             append(" -> ").append(status).append(": ").append(reason)
-            append('\n')
+            append('
+')
         }
 
         record(sig, order, status, reason + destinationNote(order, s))
@@ -850,6 +989,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             if (status == OrderStatus.UNREADABLE) {
                 needsRetry = true
             } else if (status == OrderStatus.PASSED && !clickedOne) {
+                cancelAutoRefresh()
                 val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
                     findAcceptButton(card.items)
                 } else {
@@ -917,9 +1057,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 append(" price=").append(price)
                 append(" distM=").append(distance)
                 append(" rating=").append(rating)
-                append(" dest=\"").append(order.destinationText).append('"')
+                append(" dest="").append(order.destinationText).append('"')
                 append(" -> ").append(status).append(": ").append(reason)
-                append('\n')
+                append('
+')
             }
 
             record(sig, order, status, reason + destinationNote(order, s))

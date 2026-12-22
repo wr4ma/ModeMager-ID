@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -52,7 +52,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import modeMagerID.i3arc.net.data.AppRepository
-import modeMagerID.i3arc.net.ui.bookkeeping.BookkeepingScreen
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
 import modeMagerID.i3arc.net.ui.settings.SettingsScreen
 import modeMagerID.i3arc.net.ui.splash.SplashScreen
@@ -133,7 +132,6 @@ fun MainApp(vm: MainViewModel) {
     val tabs = remember {
         listOf(
             TabItem("HOME", Icons.Filled.Home),
-            TabItem("LOG", Icons.AutoMirrored.Filled.List),
             TabItem("SYS", Icons.Filled.Settings)
         )
     }
@@ -151,7 +149,8 @@ fun MainApp(vm: MainViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     tabs.forEachIndexed { index, item ->
                         NavItem(
@@ -175,7 +174,6 @@ fun MainApp(vm: MainViewModel) {
         ) { t ->
             when (t) {
                 0 -> DashboardScreen(vm = vm)
-                1 -> BookkeepingScreen()
                 else -> SettingsScreen(vm = vm)
             }
         }

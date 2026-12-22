@@ -251,11 +251,11 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 4. Mode Debug & Node Inspector (Hanya aktif ketika Mode Debug aktif)
+        // 4. Mode Debug & Node Inspector (Tanpa duplikasi tab layar)
         AppCard(padding = 12.dp) {
             ToggleRow(
                 title = "Mode Debug & Node Inspector",
-                info = "Merekam struktur node layar inDrive, dump layar terakhir, dan trace hasil evaluasi filter dalam format teks.",
+                info = "Merekam trace filter order dan struktur hierarki node layar inDrive saat Mode Debug aktif.",
                 checked = s.debugMode,
                 badge = if (s.debugMode) "ON" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
@@ -265,15 +265,15 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 enter = expandVertically(tween(140)) + fadeIn(tween(140)),
                 exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
             ) {
-                val activeDump = when (debugTab) {
-                    0 -> AppRepository.lastOrderDebugDump
-                    1 -> AppRepository.lastScreenDebugDump
-                    else -> AppRepository.lastDump
+                val activeDump = if (debugTab == 0) {
+                    AppRepository.lastOrderDebugDump
+                } else {
+                    AppRepository.lastScreenDebugDump
                 }
                 Column {
                     Spacer(Modifier.height(6.dp))
                     SegmentedControl(
-                        options = listOf("Order", "Layar", "Node Inspector"),
+                        options = listOf("Order Terakhir", "Node Inspector"),
                         selected = debugTab,
                         onSelect = { debugTab = it }
                     )
@@ -297,10 +297,10 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
-                            text = if (debugTab == 2) "Salin Node" else "Salin Debug",
+                            text = "Salin Debug",
                             onClick = {
                                 clipboard.setText(AnnotatedString(activeDump))
-                                Toast.makeText(context, "Teks disalin ke clipboard", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.weight(1.4f)
                         )

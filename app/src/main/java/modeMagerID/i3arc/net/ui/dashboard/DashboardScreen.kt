@@ -34,10 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -285,15 +283,6 @@ fun DashboardScreen(
                 }
             }
 
-            // Telemetry Stats
-            item(key = "stats") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("SCAN", vm.total, c.cyan, Modifier.weight(1f))
-                    StatCard("PASS", vm.passedCount, c.success, Modifier.weight(1f))
-                    StatCard("DROP", vm.rejectedCount, c.error, Modifier.weight(1f))
-                }
-            }
-
             // Aksi otomatis
             item(key = "actions") {
                 AppCard {
@@ -335,6 +324,13 @@ fun DashboardScreen(
                         info = "Melakukan swipe ke kanan secara otomatis untuk melewati order yang tidak memenuhi kriteria filter.",
                         checked = s.autoSkipOrder,
                         onChange = { on -> vm.updateSettings { st -> st.copy(autoSkipOrder = on) } }
+                    )
+                    LineDivider()
+                    ToggleRow(
+                        title = "Auto Refresh Order",
+                        info = "Otomatis melakukan tarik/swipe ke bawah pada daftar order inDrive dengan jeda acak 1–2 detik untuk menyegarkan order terbaru.",
+                        checked = s.autoRefreshOrder,
+                        onChange = { on -> vm.updateSettings { st -> st.copy(autoRefreshOrder = on) } }
                     )
                 }
             }
@@ -663,33 +659,6 @@ private fun FilterBlock(
             exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
         ) {
             Column(modifier = Modifier.padding(bottom = 8.dp), content = content)
-        }
-    }
-}
-
-@Composable
-private fun StatCard(label: String, value: Int, valueColor: Color, modifier: Modifier) {
-    val c = ModeTheme.colors
-    AppCard(modifier = modifier, padding = 10.dp) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = value.toString(),
-                color = valueColor,
-                fontSize = 21.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
-            Text(
-                text = label,
-                color = c.textSecondary,
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }
