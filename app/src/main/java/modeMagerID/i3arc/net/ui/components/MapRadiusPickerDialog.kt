@@ -6,11 +6,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.net.http.SslError
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +40,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -85,6 +93,7 @@ fun MapRadiusPickerDialog(
     var isSaving by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var mapReady by remember { mutableStateOf(false) }
+    var tileStatus by remember { mutableStateOf("LOADING...") }
 
     val zoneAccent = when (zoneType) {
         MapZoneType.WHITELIST -> c.cyan
@@ -139,6 +148,13 @@ fun MapRadiusPickerDialog(
     LaunchedEffect(radiusM, mapReady) {
         if (mapReady) {
             pushToMap(lat, lng, radiusM, recenter = false)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.destroy()
+            webViewRef = null
         }
     }
 
@@ -260,51 +276,103 @@ fun MapRadiusPickerDialog(
             ) {
                 AndroidView(
                     factory = { ctx ->
-                        WebView(ctx).apply {
-                            setBackgroundColor(0xFF080D0B.toInt())
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                cacheMode = WebSettings.LOAD_DEFAULT
-                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                useWideViewPort = true
-                                loadWithOverviewMode = true
-                                userAgentString =
-                                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 ModeMagerID/1.3"
-                            }
-                            webChromeClient = WebChromeClient()
-                            addJavascriptInterface(
-                                object {
-                                    @JavascriptInterface
-                                    fun onPinMoved(newLat: Double, newLng: Double) {
-                                        post {
-                                            lat = newLat
-                                            lng = newLng
+                        FrameLayout(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            val wv = WebView(ctx).apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                // Hindari bug surface hitam WebView di dalam Compose Dialog (MIUI/Android)
+                                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                                setBackgroundColor(0xFF0B1310.toInt())
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    loadsImagesAutomatically = true
+                                    blockNetworkImage = false
+                                    blockNetworkLoads = false
+                                    allowContentAccess = true
+                                    cacheMode = WebSettings.LOAD_DEFAULT
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    userAgentString =
+                                        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+                                }
+                                webChromeClient = WebChromeClient()
+                                addJavascriptInterface(
+                                    object {
+                                        @JavascriptInterface
+                                        fun onPinMoved(newLat: Double, newLng: Double) {
+                                            post {
+                                                lat = newLat
+                                                lng = newLng
+                                            }
+                                        }
+
+                                        @JavascriptInterface
+                                        fun onTileStatus(status: String) {
+                                            post {
+                                                tileStatus = status
+                                            }
+                                        }
+                                    },
+                                    "AndroidBridge"
+                                )
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        mapReady = true
+                                        pushToMap(lat, lng, radiusM, recenter = true)
+                                    }
+
+                                    @SuppressLint("WebViewClientOnReceivedSslError")
+                                    override fun onReceivedSslError(
+                                        view: WebView?,
+                                        handler: SslErrorHandler?,
+                                        error: SslError?
+                                    ) {
+                                        handler?.proceed()
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (request?.isForMainFrame == true) {
+                                            tileStatus = "NET_ERR"
                                         }
                                     }
-                                },
-                                "AndroidBridge"
-                            )
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    mapReady = true
-                                    pushToMap(lat, lng, radiusM, recenter = true)
                                 }
+                                loadDataWithBaseURL(
+                                    "https://wr4ma.my.id/",
+                                    buildStandaloneMapHtml(lat, lng, radiusM, zoneType.hexColor),
+                                    "text/html",
+                                    "UTF-8",
+                                    null
+                                )
                             }
-                            loadDataWithBaseURL(
-                                "https://wr4ma.my.id/",
-                                buildLeafletHtml(lat, lng, radiusM, zoneType.hexColor),
-                                "text/html",
-                                "UTF-8",
-                                null
-                            )
-                            webViewRef = this
+                            webViewRef = wv
+                            addView(wv)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
                 Text(
-                    text = "Ketuk / geser pin pada peta",
+                    text = tileStatus,
+                    color = c.cyan,
+                    fontSize = 9.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color(0xCC060908), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = "Ketuk / geser peta untuk atur titik",
                     color = Color(0xFFEAF7F0),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
@@ -433,134 +501,279 @@ private fun getBestLastKnownLocation(context: Context): Location? {
     return best
 }
 
-private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: String): String {
+/**
+ * Renderer peta Slippy-Tile 100% mandiri (tanpa library CDN eksternal) dengan:
+ * - Grid radar selalu terlihat instan bahkan sebelum tile selesai diunduh
+ * - Multi-provider fallback otomatis: Carto Dark -> Esri Dark Gray -> OpenStreetMap
+ * - Drag untuk geser peta, tap untuk pindah pin, tombol zoom +/-
+ */
+private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexColor: String): String {
     return """
 <!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #080d0b; }
-  .leaflet-control-attribution { display: none !important; }
-  .pin-dot {
-    width: 18px; height: 18px; border-radius: 50%;
-    background: $hexColor; border: 2px solid #060908;
-    box-shadow: 0 0 10px $hexColor;
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0b1310;
+    font-family: monospace;
   }
-  #fallback {
-    display: none; width: 100%; height: 100%; color: #00F0FF;
-    font-family: monospace; font-size: 12px; align-items: center; justify-content: center;
-    text-align: center; padding: 16px; box-sizing: border-box;
-    background-image: linear-gradient(#13221d 1px, transparent 1px), linear-gradient(90deg, #13221d 1px, transparent 1px);
-    background-size: 24px 24px;
+  #stage {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background-color: #0b1310;
+    background-image:
+      linear-gradient(rgba(0, 240, 255, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 240, 255, 0.08) 1px, transparent 1px);
+    background-size: 32px 32px;
+    touch-action: none;
+  }
+  #tiles {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  }
+  .tile {
+    position: absolute; width: 256px; height: 256px;
+    opacity: 0; transition: opacity 0.18s linear;
+    pointer-events: none;
+  }
+  .tile.loaded { opacity: 1; }
+  .tile.osm-dark { filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(92%); }
+  #overlay {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  #zoomBox {
+    position: absolute; left: 8px; top: 8px;
+    display: flex; flex-direction: column; gap: 4px; z-index: 20;
+  }
+  .zbtn {
+    width: 30px; height: 30px; border-radius: 5px;
+    background: rgba(6, 9, 8, 0.85); color: #00F0FF;
+    border: 1px solid #1E3029; font-size: 16px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
   }
 </style>
 </head>
 <body>
-<div id="map"></div>
-<div id="fallback">OFFLINE RADAR GRID<br/>Gunakan pencarian atau simpan koordinat</div>
+<div id="stage">
+  <div id="tiles"></div>
+  <svg id="overlay" width="100%" height="100%"></svg>
+  <div id="zoomBox">
+    <div class="zbtn" id="zIn">+</div>
+    <div class="zbtn" id="zOut">-</div>
+  </div>
+</div>
 <script>
-  var initLat = $lat;
-  var initLng = $lng;
-  var initRad = $radiusM;
+  var centerLat = $lat;
+  var centerLng = $lng;
+  var pinLat = $lat;
+  var pinLng = $lng;
+  var radiusM = $radiusM;
+  var zoom = 13;
   var zoneColor = "$hexColor";
-  var map, marker, circle, activeLayer;
 
-  function showFallback() {
-    document.getElementById('map').style.display = 'none';
-    document.getElementById('fallback').style.display = 'flex';
-  }
-
-  function createTileLayer() {
-    var tileErrors = 0;
-    var switched = false;
-    var carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
-      maxZoom: 19
-    });
-    var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    });
-    carto.on('tileerror', function() {
-      tileErrors++;
-      if (tileErrors >= 4 && !switched && map) {
-        switched = true;
-        map.removeLayer(carto);
-        osm.addTo(map);
+  var providers = [
+    {
+      name: "CARTO",
+      darkFilter: false,
+      url: function(z, x, y) {
+        var s = ["a","b","c","d"][(x + y) & 3];
+        return "https://" + s + ".basemaps.cartocdn.com/dark_all/" + z + "/" + x + "/" + y + ".png";
       }
-    });
-    return carto;
-  }
-
-  function initMap() {
-    if (typeof L === 'undefined') {
-      showFallback();
-      return;
+    },
+    {
+      name: "ESRI",
+      darkFilter: false,
+      url: function(z, x, y) {
+        return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" + z + "/" + y + "/" + x;
+      }
+    },
+    {
+      name: "OSM",
+      darkFilter: true,
+      url: function(z, x, y) {
+        return "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+      }
     }
-    map = L.map('map', { zoomControl: false, attributionControl: false }).setView([initLat, initLng], 13);
-    activeLayer = createTileLayer();
-    activeLayer.addTo(map);
+  ];
+  var providerIdx = 0;
+  var loadedCount = 0;
+  var errorCount = 0;
 
-    circle = L.circle([initLat, initLng], {
-      color: zoneColor,
-      fillColor: zoneColor,
-      fillOpacity: 0.18,
-      weight: 2,
-      radius: initRad
-    }).addTo(map);
+  var stage = document.getElementById("stage");
+  var tilesDiv = document.getElementById("tiles");
+  var overlay = document.getElementById("overlay");
 
-    var pinIcon = L.divIcon({
-      className: '',
-      html: '<div class="pin-dot"></div>',
-      iconSize: [18, 18],
-      iconAnchor: [9, 9]
-    });
-
-    marker = L.marker([initLat, initLng], { draggable: true, icon: pinIcon }).addTo(map);
-    marker.on('dragend', function() {
-      var pos = marker.getLatLng();
-      circle.setLatLng(pos);
-      if (window.AndroidBridge) {
-        AndroidBridge.onPinMoved(pos.lat, pos.lng);
-      }
-    });
-
-    map.on('click', function(e) {
-      marker.setLatLng(e.latlng);
-      circle.setLatLng(e.latlng);
-      if (window.AndroidBridge) {
-        AndroidBridge.onPinMoved(e.latlng.lat, e.latlng.lng);
-      }
-    });
-
-    setTimeout(function() { if (map) map.invalidateSize(true); }, 150);
-    setTimeout(function() { if (map) map.invalidateSize(true); }, 500);
+  function notifyStatus() {
+    if (window.AndroidBridge && window.AndroidBridge.onTileStatus) {
+      var p = providers[providerIdx].name;
+      AndroidBridge.onTileStatus(p + " · TILES:" + loadedCount);
+    }
   }
 
-  window.updateZone = function(newLat, newLng, newRad, recenter) {
-    if (!map || !marker || !circle) return;
-    map.invalidateSize(false);
-    var ll = L.latLng(newLat, newLng);
-    marker.setLatLng(ll);
-    circle.setLatLng(ll);
-    circle.setRadius(newRad);
-    if (recenter) {
-      var zoom = newRad <= 1000 ? 15 : (newRad <= 3000 ? 13 : (newRad <= 8000 ? 12 : 11));
-      map.setView(ll, zoom);
-    }
-  };
+  function lngToTileX(lon, z) {
+    return (lon + 180) / 360 * Math.pow(2, z);
+  }
+  function latToTileY(la, z) {
+    var rad = la * Math.PI / 180;
+    return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * Math.pow(2, z);
+  }
+  function tileXToLng(tx, z) {
+    return tx / Math.pow(2, z) * 360 - 180;
+  }
+  function tileYToLat(ty, z) {
+    var n = Math.PI - 2 * Math.PI * ty / Math.pow(2, z);
+    return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  }
 
-  window.addEventListener('resize', function() {
-    if (map) map.invalidateSize(true);
+  function latLngToScreen(la, lo) {
+    var w = stage.clientWidth || 320;
+    var h = stage.clientHeight || 275;
+    var cx = lngToTileX(centerLng, zoom);
+    var cy = latToTileY(centerLat, zoom);
+    var px = lngToTileX(lo, zoom);
+    var py = latToTileY(la, zoom);
+    return {
+      x: (w / 2) + (px - cx) * 256,
+      y: (h / 2) + (py - cy) * 256
+    };
+  }
+
+  function screenToLatLng(sx, sy) {
+    var w = stage.clientWidth || 320;
+    var h = stage.clientHeight || 275;
+    var cx = lngToTileX(centerLng, zoom);
+    var cy = latToTileY(centerLat, zoom);
+    var tx = cx + (sx - w / 2) / 256;
+    var ty = cy + (sy - h / 2) / 256;
+    return {
+      lat: Math.max(-85, Math.min(85, tileYToLat(ty, zoom))),
+      lng: tileXToLng(tx, zoom)
+    };
+  }
+
+  function render() {
+    var w = stage.clientWidth || 320;
+    var h = stage.clientHeight || 275;
+    var cx = lngToTileX(centerLng, zoom);
+    var cy = latToTileY(centerLat, zoom);
+
+    var minTx = Math.floor(cx - (w / 2) / 256) - 1;
+    var maxTx = Math.floor(cx + (w / 2) / 256) + 1;
+    var minTy = Math.floor(cy - (h / 2) / 256) - 1;
+    var maxTy = Math.floor(cy + (h / 2) / 256) + 1;
+    var maxIndex = Math.pow(2, zoom);
+
+    tilesDiv.innerHTML = "";
+    var prov = providers[providerIdx];
+
+    for (var tx = minTx; tx <= maxTx; tx++) {
+      for (var ty = minTy; ty <= maxTy; ty++) {
+        if (ty < 0 || ty >= maxIndex) continue;
+        var wrapX = ((tx % maxIndex) + maxIndex) % maxIndex;
+        var left = Math.round((w / 2) + (tx - cx) * 256);
+        var top = Math.round((h / 2) + (ty - cy) * 256);
+
+        var img = document.createElement("img");
+        img.className = "tile" + (prov.darkFilter ? " osm-dark" : "");
+        img.style.left = left + "px";
+        img.style.top = top + "px";
+        img.onload = function() {
+          this.classList.add("loaded");
+          loadedCount++;
+          notifyStatus();
+        };
+        img.onerror = function() {
+          errorCount++;
+          if (errorCount >= 4 && providerIdx < providers.length - 1) {
+            providerIdx++;
+            errorCount = 0;
+            render();
+          }
+        };
+        img.src = prov.url(zoom, wrapX, ty);
+        tilesDiv.appendChild(img);
+      }
+    }
+
+    // Gambar lingkaran radius & pin
+    var pt = latLngToScreen(pinLat, pinLng);
+    var metersPerPx = 156543.03392 * Math.cos(pinLat * Math.PI / 180) / Math.pow(2, zoom);
+    var rPx = Math.max(8, radiusM / metersPerPx);
+
+    overlay.innerHTML =
+      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="' + rPx + '" fill="' + zoneColor + '" fill-opacity="0.18" stroke="' + zoneColor + '" stroke-width="2" />' +
+      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="10" fill="' + zoneColor + '" fill-opacity="0.35" />' +
+      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="6" fill="' + zoneColor + '" stroke="#060908" stroke-width="2" />';
+  }
+
+  // Interaksi Drag & Tap
+  var dragging = false;
+  var moved = false;
+  var lastX = 0, lastY = 0;
+
+  stage.addEventListener("pointerdown", function(e) {
+    if (e.target && e.target.classList && e.target.classList.contains("zbtn")) return;
+    dragging = true;
+    moved = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
   });
 
-  if (document.readyState === 'complete') {
-    initMap();
-  } else {
-    window.addEventListener('load', initMap);
-  }
+  stage.addEventListener("pointermove", function(e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastX;
+    var dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    var w = stage.clientWidth || 320;
+    var h = stage.clientHeight || 275;
+    var nextCenter = screenToLatLng(w / 2 - dx, h / 2 - dy);
+    centerLat = nextCenter.lat;
+    centerLng = nextCenter.lng;
+    render();
+  });
+
+  stage.addEventListener("pointerup", function(e) {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      var rect = stage.getBoundingClientRect();
+      var clicked = screenToLatLng(e.clientX - rect.left, e.clientY - rect.top);
+      pinLat = clicked.lat;
+      pinLng = clicked.lng;
+      render();
+      if (window.AndroidBridge) {
+        AndroidBridge.onPinMoved(pinLat, pinLng);
+      }
+    }
+  });
+
+  document.getElementById("zIn").onclick = function(e) {
+    e.stopPropagation();
+    if (zoom < 18) { zoom++; render(); }
+  };
+  document.getElementById("zOut").onclick = function(e) {
+    e.stopPropagation();
+    if (zoom > 5) { zoom--; render(); }
+  };
+
+  window.updateZone = function(newLat, newLng, newRad, recenter) {
+    pinLat = newLat;
+    pinLng = newLng;
+    radiusM = newRad;
+    if (recenter) {
+      centerLat = newLat;
+      centerLng = newLng;
+      zoom = newRad <= 1000 ? 15 : (newRad <= 3000 ? 13 : (newRad <= 8000 ? 12 : 11));
+    }
+    render();
+  };
+
+  notifyStatus();
+  setTimeout(render, 60);
+  setTimeout(render, 300);
 </script>
 </body>
 </html>
