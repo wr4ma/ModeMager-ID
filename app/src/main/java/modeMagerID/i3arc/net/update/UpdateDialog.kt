@@ -1,5 +1,6 @@
 package modeMagerID.i3arc.net.update
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 
@@ -31,13 +33,17 @@ fun AutoUpdateHandler() {
 
     if (uiState.showDialog) {
         AlertDialog(
-            onDismissRequest = { AppUpdateManager.dismissDialog() },
+            onDismissRequest = { /* Wajib update atau exit */ },
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
             containerColor = c.surface,
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
             title = {
                 Text(
-                    text = "Update Tersedia (v${uiState.latestVersion})",
+                    text = "Update Wajib (v${uiState.latestVersion})",
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary
                 )
@@ -45,7 +51,7 @@ fun AutoUpdateHandler() {
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Versi baru aplikasi telah tersedia (v${uiState.currentVersion} -> v${uiState.latestVersion}).",
+                        text = "Versi baru aplikasi tersedia (v${uiState.currentVersion} -> v${uiState.latestVersion}). Harap perbarui aplikasi untuk melanjutkan.",
                         color = c.textSecondary,
                         fontSize = 13.sp
                     )
@@ -89,15 +95,19 @@ fun AutoUpdateHandler() {
                     }
                 ) {
                     Text(
-                        text = if (uiState.isDownloading) "Mengunduh..." else "Update Sekarang",
+                        text = if (uiState.isDownloading) "Mengunduh..." else "Update",
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             },
             dismissButton = {
                 if (!uiState.isDownloading) {
-                    TextButton(onClick = { AppUpdateManager.dismissDialog() }) {
-                        Text(text = "Nanti", color = c.textSecondary)
+                    TextButton(
+                        onClick = {
+                            (context as? Activity)?.finishAffinity()
+                        }
+                    ) {
+                        Text(text = "Exit", color = c.error, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

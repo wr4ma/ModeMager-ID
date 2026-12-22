@@ -117,7 +117,7 @@ object AppUpdateManager {
         }
 
         if (remoteVersion > localVersion) {
-            val shouldOpenPopup = manual || dismissedVersion != remoteVersion
+            val shouldOpenPopup = true
             _state.value = _state.value.copy(
                 showDialog = if (shouldOpenPopup) true else _state.value.showDialog,
                 hasUpdate = true,
