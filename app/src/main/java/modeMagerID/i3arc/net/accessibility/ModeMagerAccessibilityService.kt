@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.random.Random
 import modeMagerID.i3arc.net.MainActivity
+import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
 import modeMagerID.i3arc.net.data.Order
@@ -102,7 +103,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         override fun run() {
             refreshScheduled = false
             val s = AppRepository.settings
-            if (!AppRepository.monitoring || !s.autoRefreshOrder) return
+            if (!AuthManager.isAuthorized || !AppRepository.monitoring || !s.autoRefreshOrder) return
             if (AppRepository.remainingCooldownSec() > 0) return
 
             val winEntries = findInDriveWindows()
@@ -114,7 +115,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 NodeReader.collect(entry.root, allItems, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
             }
 
-            // Do not pull-to-refresh if warning dialog is open or on order detail/offer screen
             if (detectAntiBotWarning(allItems) != null) return
             if (findAcceptButton(allItems) != null) return
             if (findSubmitOfferButton(allItems) != null) return
@@ -135,7 +135,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun scheduleAutoRefresh() {
         if (refreshScheduled) return
         val s = AppRepository.settings
-        if (!AppRepository.monitoring || !s.autoRefreshOrder) return
+        if (!AuthManager.isAuthorized || !AppRepository.monitoring || !s.autoRefreshOrder) return
         val delayMs = Random.nextLong(1000L, 2001L)
         refreshScheduled = true
         handler.postDelayed(autoRefreshRunnable, delayMs)
@@ -151,9 +151,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         AppRepository.init(applicationContext)
+        AuthManager.init(applicationContext)
         AppRepository.updateServiceConnected(true)
         startKeepAlive()
-        if (AppRepository.settings.floatingPanel && AppRepository.monitoring) {
+        if (AuthManager.isAuthorized && AppRepository.settings.floatingPanel && AppRepository.monitoring) {
             FloatingPanel.show(applicationContext)
         }
     }
@@ -197,6 +198,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.packageName?.toString() != INDRIVE_PACKAGE) return
+        if (!AuthManager.isAuthorized) {
+            cancelAutoRefresh()
+            return
+        }
         val type = event.eventType
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
@@ -332,6 +337,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun processScreen(forceDebugImmediate: Boolean) {
+        if (!AuthManager.isAuthorized) {
+            cancelAutoRefresh()
+            return
+        }
         val winEntries = findInDriveWindows()
         if (winEntries.isEmpty()) {
             cancelAutoRefresh()
@@ -341,8 +350,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val primaryWinBounds = winEntries[0].bounds
         val now = SystemClock.elapsedRealtime()
         val s = AppRepository.settings
+        val debugEnabled = s.debugMode && AuthManager.isLord
         val dm = resources.displayMetrics
-        val debugTrace = if (s.debugMode) StringBuilder() else null
+        val debugTrace = if (debugEnabled) StringBuilder() else null
 
         val allItems = ArrayList<NodeItem>()
         for (entry in winEntries) {
@@ -369,7 +379,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     }
                 }, closeDelay)
             }
-            if (s.debugMode) {
+            if (debugEnabled) {
                 lastDebugDumpAt = now
                 val report = buildDebugReport(roots, allItems, s, debugTrace?.toString() ?: "")
                 AppRepository.updateDebugDump(report, isOrderScreen = true)
@@ -380,7 +390,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val cooldownSec = AppRepository.remainingCooldownSec()
         if (cooldownSec > 0) {
             cancelAutoRefresh()
-            if (s.debugMode && (forceDebugImmediate || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
+            if (debugEnabled && (forceDebugImmediate || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
                 lastDebugDumpAt = now
                 val report = buildDebugReport(
                     roots, allItems, s,
@@ -432,7 +442,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 needsRetry = listResult.second
                 if (handledAny) hasOrderContent = true
 
-                // Auto Refresh Order on list screen (even when list is empty or waiting for new orders)
                 if (s.autoRefreshOrder && (handledAny || isOrderListScreen(roots, allItems))) {
                     scheduleAutoRefresh()
                 } else {
@@ -453,7 +462,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         } else {
             cancelAutoRefresh()
-            if (s.debugMode) {
+            if (debugEnabled) {
                 val texts = allItems.map { it.text }
                 val dist = OrderParser.findPickupDistanceM(allItems)
                 val price = extractBasePrice(allItems, anyAcceptBtn)
@@ -471,7 +480,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (!hasOrderContent && s.debugMode) {
+        if (!hasOrderContent && debugEnabled) {
             val joined = allItems.joinToString(" ") { it.text }.lowercase()
             if (anyAcceptBtn != null ||
                 joined.contains("tawarkan") ||
@@ -484,7 +493,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (s.debugMode && (forceDebugImmediate || hasOrderContent || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
+        if (debugEnabled && (forceDebugImmediate || hasOrderContent || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
             lastDebugDumpAt = now
             val report = buildDebugReport(roots, allItems, s, debugTrace?.toString() ?: "")
             AppRepository.updateDebugDump(report, isOrderScreen = hasOrderContent)
@@ -682,7 +691,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val delay = if (s.humanizeInput) Random.nextLong(minDelayMs, maxDelayMs + 1) else 35L
         handler.postDelayed({
             try {
-                if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
+                if (AuthManager.isAuthorized && AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
                     performTap(node, bounds, winBounds, isVisible, humanize = s.humanizeInput)
                     followUp?.invoke()
                 }
@@ -1025,7 +1034,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     val swipeDelay = if (s.humanizeInput) Random.nextLong(220L, 410L) else 60L
                     handler.postDelayed({
                         try {
-                            if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
+                            if (AuthManager.isAuthorized && AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
                                 swipeRight(rowBounds, winBounds, humanize = s.humanizeInput)
                             }
                         } catch (_: Exception) {

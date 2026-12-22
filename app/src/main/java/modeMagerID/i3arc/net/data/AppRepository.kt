@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.filter.GeoRadiusMatcher
 import modeMagerID.i3arc.net.update.AppUpdateManager
 
@@ -43,12 +44,23 @@ object AppRepository {
         GeoRadiusMatcher.init(app)
         settings = SettingsStore.load(app)
         monitoring = SettingsStore.loadMonitoring(app)
+        AuthManager.init(app)
+        if (!AuthManager.isLord && settings.debugMode) {
+            settings = settings.copy(debugMode = false)
+            SettingsStore.save(app, settings)
+        }
         AppUpdateManager.startBackgroundChecker(app)
         initialized = true
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        settings = transform(settings)
+        val nextRaw = transform(settings)
+        val next = if (!AuthManager.isLord && nextRaw.debugMode) {
+            nextRaw.copy(debugMode = false)
+        } else {
+            nextRaw
+        }
+        settings = next
         appContext?.let { SettingsStore.save(it, settings) }
     }
 
@@ -73,6 +85,11 @@ object AppRepository {
     }
 
     fun updateMonitoring(on: Boolean) {
+        if (on && !AuthManager.isAuthorized) {
+            monitoring = false
+            appContext?.let { SettingsStore.saveMonitoring(it, false) }
+            return
+        }
         monitoring = on
         if (on) {
             antiDetectCooldownUntil = 0L

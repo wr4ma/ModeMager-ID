@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
@@ -94,9 +95,12 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val secureOk = remember(tick) { hasSecureSettingsPermission(context) }
     val miui = remember { isMiui() }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
     var debugTab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val updateState by AppUpdateManager.state.collectAsState()
+    val session = AuthManager.session
+    val isLord = AuthManager.isLord
 
     val installedVer = remember {
         try {
@@ -122,7 +126,47 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             letterSpacing = 0.8.sp
         )
 
-        // 1. Tampilan & Panel
+        if (session != null) {
+            AppCard(padding = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SectionTitle("Akun Aktif")
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "User: ${session.user}",
+                            color = c.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val expLabel = if (session.expireDate.isBlank()) "Lifetime" else session.expireDate
+                        Text(
+                            text = "Masa aktif: $expLabel",
+                            color = c.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.error.copy(alpha = 0.14f))
+                            .border(1.dp, c.error.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .clickable { confirmLogout = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "KELUAR",
+                            color = c.error,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         AppCard(padding = 12.dp) {
             SectionTitle("Tampilan")
             Spacer(Modifier.height(8.dp))
@@ -146,7 +190,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // 2. Izin
         AppCard(padding = 12.dp) {
             SectionTitle("Izin Sistem")
             Spacer(Modifier.height(6.dp))
@@ -175,7 +218,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // 3. Anti-mati
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(
@@ -251,73 +293,73 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 4. Mode Debug & Node Inspector (Tanpa duplikasi tab layar)
-        AppCard(padding = 12.dp) {
-            ToggleRow(
-                title = "Mode Debug & Node Inspector",
-                info = "Merekam trace filter order dan struktur hierarki node layar inDrive saat Mode Debug aktif.",
-                checked = s.debugMode,
-                badge = if (s.debugMode) "ON" else null,
-                onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
-            )
-            AnimatedVisibility(
-                visible = s.debugMode,
-                enter = expandVertically(tween(140)) + fadeIn(tween(140)),
-                exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
-            ) {
-                val activeDump = if (debugTab == 0) {
-                    AppRepository.lastOrderDebugDump
-                } else {
-                    AppRepository.lastScreenDebugDump
-                }
-                Column {
-                    Spacer(Modifier.height(6.dp))
-                    SegmentedControl(
-                        options = listOf("Order Terakhir", "Node Inspector"),
-                        selected = debugTab,
-                        onSelect = { debugTab = it }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 100.dp, max = 220.dp)
-                            .background(c.surface2, RoundedCornerShape(6.dp))
-                            .border(1.dp, c.border, RoundedCornerShape(6.dp))
-                            .verticalScroll(rememberScrollState())
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = activeDump,
-                            color = c.textPrimary,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
+        if (isLord) {
+            AppCard(padding = 12.dp) {
+                ToggleRow(
+                    title = "Mode Debug & Node Inspector",
+                    info = "Merekam trace filter order dan struktur hierarki node layar inDrive saat Mode Debug aktif.",
+                    checked = s.debugMode,
+                    badge = if (s.debugMode) "ON" else null,
+                    onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
+                )
+                AnimatedVisibility(
+                    visible = s.debugMode,
+                    enter = expandVertically(tween(140)) + fadeIn(tween(140)),
+                    exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
+                ) {
+                    val activeDump = if (debugTab == 0) {
+                        AppRepository.lastOrderDebugDump
+                    } else {
+                        AppRepository.lastScreenDebugDump
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryButton(
-                            text = "Salin Debug",
-                            onClick = {
-                                clipboard.setText(AnnotatedString(activeDump))
-                                Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1.4f)
+                    Column {
+                        Spacer(Modifier.height(6.dp))
+                        SegmentedControl(
+                            options = listOf("Order Terakhir", "Node Inspector"),
+                            selected = debugTab,
+                            onSelect = { debugTab = it }
                         )
-                        SecondaryButton(
-                            text = "Hapus",
-                            onClick = {
-                                AppRepository.clearDebugDump()
-                                Toast.makeText(context, "Log debug dihapus", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(0.7f)
-                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 100.dp, max = 220.dp)
+                                .background(c.surface2, RoundedCornerShape(6.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(6.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = activeDump,
+                                color = c.textPrimary,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton(
+                                text = "Salin Debug",
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(activeDump))
+                                    Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(1.4f)
+                            )
+                            SecondaryButton(
+                                text = "Hapus",
+                                onClick = {
+                                    AppRepository.clearDebugDump()
+                                    Toast.makeText(context, "Log debug dihapus", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.weight(0.7f)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 5. Aplikasi & Reset
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -359,13 +401,37 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
 
         Text(
-            text = "Privasi: Semua pembacaan layar dan data diproses lokal di perangkat tanpa server eksternal.",
+            text = "Pembacaan layar diproses lokal di perangkat untuk menjaga kecepatan dan privasi.",
             color = c.textSecondary,
             fontSize = 11.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            containerColor = c.surface,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = { Text("Keluar akun?", fontFamily = FontFamily.Monospace) },
+            text = { Text("Monitoring otomatis akan dihentikan hingga Anda login kembali.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    AuthManager.logout(context)
+                }) {
+                    Text("KELUAR", color = c.error, fontFamily = FontFamily.Monospace)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) {
+                    Text("BATAL", color = c.textPrimary, fontFamily = FontFamily.Monospace)
+                }
+            }
         )
     }
 

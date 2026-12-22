@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.components.formatMeters
@@ -28,6 +29,8 @@ import modeMagerID.i3arc.net.util.isAccessibilityEnabled
 
 object FloatingPanel {
     fun show(context: Context) {
+        AppRepository.init(context)
+        if (!AuthManager.isAuthorized) return
         if (!canDrawOverlay(context)) return
         try {
             context.startService(Intent(context, FloatingPanelService::class.java))
@@ -74,6 +77,10 @@ class FloatingPanelService : Service() {
 
     private val refresh = object : Runnable {
         override fun run() {
+            if (!AuthManager.isAuthorized) {
+                stopSelf()
+                return
+            }
             updatePanel()
             handler.postDelayed(this, 1000)
         }
@@ -82,7 +89,8 @@ class FloatingPanelService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!canDrawOverlay(this)) {
+        AppRepository.init(applicationContext)
+        if (!AuthManager.isAuthorized || !canDrawOverlay(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -176,7 +184,6 @@ class FloatingPanelService : Service() {
         root.addView(features)
         featuresText = features
 
-        // 1-Tap Mode Arah Pulang (Basecamp Lock) button
         val homeBtn = TextView(this)
         homeBtn.gravity = Gravity.CENTER
         homeBtn.textSize = 9.5f
@@ -216,6 +223,11 @@ class FloatingPanelService : Service() {
         toggle.background = tb
         toggleBg = tb
         toggle.setOnClickListener {
+            if (!AuthManager.isAuthorized) {
+                Toast.makeText(applicationContext, "Silakan login di ModeMager dulu", Toast.LENGTH_SHORT).show()
+                stopSelf()
+                return@setOnClickListener
+            }
             if (AppRepository.remainingCooldownSec() > 0) {
                 AppRepository.clearAntiDetectCooldown()
             } else if (AppRepository.monitoring) {
@@ -312,7 +324,7 @@ class FloatingPanelService : Service() {
         }
 
         val s = AppRepository.settings
-        val on = AppRepository.monitoring
+        val on = AppRepository.monitoring && AuthManager.isAuthorized
         val connected = AppRepository.serviceConnected
         val cooldownSec = AppRepository.remainingCooldownSec()
 
@@ -350,7 +362,7 @@ class FloatingPanelService : Service() {
         if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
             features.add("BL:" + AddressTemplates.count(s.addressBlacklist))
         }
-        if (s.debugMode) features.add("Debug")
+        if (s.debugMode && AuthManager.isLord) features.add("Debug")
         val featuresStr = if (features.isEmpty()) {
             "// NO ACTIVE FILTER"
         } else {

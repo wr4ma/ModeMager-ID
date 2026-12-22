@@ -51,8 +51,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
+import modeMagerID.i3arc.net.ui.login.LoginScreen
 import modeMagerID.i3arc.net.ui.settings.SettingsScreen
 import modeMagerID.i3arc.net.ui.splash.SplashScreen
 import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
@@ -71,12 +73,15 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val healTask = Runnable {
-        healAccessibility(applicationContext, restartIfZombie = true)
+        if (AuthManager.isAuthorized) {
+            healAccessibility(applicationContext, restartIfZombie = true)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
+        AuthManager.init(applicationContext)
         vm = ViewModelProvider(this)[MainViewModel::class.java]
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -99,6 +104,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             AppUpdateManager.checkForUpdate(applicationContext, manual = false)
         }
+        lifecycleScope.launch {
+            AuthManager.verifySavedSession(applicationContext, force = false)
+        }
         healHandler.removeCallbacks(healTask)
         healHandler.postDelayed(healTask, 1500)
     }
@@ -112,14 +120,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot(vm: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    val authorized = AuthManager.isAuthorized
+
     LaunchedEffect(Unit) {
         if (showSplash) {
             delay(1250)
             showSplash = false
         }
     }
-    Crossfade(targetState = showSplash, animationSpec = tween(220), label = "splash") { splash ->
-        if (splash) SplashScreen() else MainApp(vm)
+
+    Crossfade(
+        targetState = Pair(showSplash, authorized),
+        animationSpec = tween(220),
+        label = "rootGate"
+    ) { (splash, isAuth) ->
+        when {
+            splash -> SplashScreen()
+            !isAuth -> LoginScreen(onSuccess = { })
+            else -> MainApp(vm)
+        }
     }
 }
 
