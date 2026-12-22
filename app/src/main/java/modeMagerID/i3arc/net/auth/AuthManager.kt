@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +65,7 @@ object AuthManager {
         appContext = app
         val loaded = loadSavedSession(app)
         if (loaded != null && isLocallyExpired(loaded.expireDate)) {
-            logout(app, reason = "Masa aktif akun sudah habis.")
+            logout(app, reason = "Masa aktif akun sudah habis. Silakan login ulang.")
             return
         }
         session = loaded
@@ -78,12 +80,37 @@ object AuthManager {
 
     fun parseExpiryMillis(expireDate: String): Long? {
         val clean = expireDate.trim()
-        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true)) return null
+        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true) || clean.equals("UNLIMITED", ignoreCase = true)) {
+            return null
+        }
+
+        clean.toLongOrNull()?.let { num ->
+            return if (num < 10_000_000_000L) num * 1000L else num
+        }
+
+        try {
+            return Instant.parse(clean).toEpochMilli()
+        } catch (_: Exception) {
+        }
+        try {
+            return OffsetDateTime.parse(clean).toInstant().toEpochMilli()
+        } catch (_: Exception) {
+        }
+
         val tz = TimeZone.getTimeZone("Asia/Jakarta")
         val patterns = listOf(
             "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS",
             "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd"
+            "yyyy-MM-dd'T'HH:mm",
+            "dd/MM/yyyy HH:mm:ss",
+            "dd/MM/yyyy HH:mm",
+            "dd-MM-yyyy HH:mm:ss",
+            "dd-MM-yyyy HH:mm",
+            "yyyy-MM-dd",
+            "dd/MM/yyyy",
+            "dd-MM-yyyy"
         )
         for (p in patterns) {
             try {
@@ -92,7 +119,7 @@ object AuthManager {
                     isLenient = false
                 }
                 val parsed = sdf.parse(clean) ?: continue
-                return if (p == "yyyy-MM-dd") {
+                return if (p == "yyyy-MM-dd" || p == "dd/MM/yyyy" || p == "dd-MM-yyyy") {
                     parsed.time + (24L * 60L * 60L * 1000L) - 1000L
                 } else {
                     parsed.time
@@ -104,14 +131,16 @@ object AuthManager {
     }
 
     fun isLocallyExpired(expireDate: String): Boolean {
-        val expMs = parseExpiryMillis(expireDate) ?: return false
-        return System.currentTimeMillis() > expMs
+        val clean = expireDate.trim()
+        if (clean.equals("EXPIRED", ignoreCase = true)) return true
+        val expMs = parseExpiryMillis(clean) ?: return false
+        return System.currentTimeMillis() >= expMs
     }
 
     fun checkLocalExpiry(context: Context): Boolean {
         val s = session ?: return true
         if (isLocallyExpired(s.expireDate)) {
-            logout(context, reason = "Masa aktif akun sudah habis.")
+            logout(context, reason = "Masa aktif akun sudah habis. Silakan login ulang.")
             return true
         }
         return false
@@ -119,20 +148,23 @@ object AuthManager {
 
     fun formatRemainingTime(expireDate: String, nowMs: Long = System.currentTimeMillis()): String {
         val clean = expireDate.trim()
-        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true)) {
+        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true) || clean.equals("UNLIMITED", ignoreCase = true)) {
             return "Lifetime"
         }
+        if (clean.equals("EXPIRED", ignoreCase = true)) return "Expired"
         val expMs = parseExpiryMillis(clean) ?: return clean
         val diff = expMs - nowMs
         if (diff <= 0L) return "Expired"
-        val totalMinutes = diff / 60_000L
-        val days = totalMinutes / (60L * 24L)
-        val hours = (totalMinutes % (60L * 24L)) / 60L
-        val mins = totalMinutes % 60L
+        val totalSeconds = diff / 1000L
+        val days = totalSeconds / 86_400L
+        val hours = (totalSeconds % 86_400L) / 3_600L
+        val mins = (totalSeconds % 3_600L) / 60L
+        val secs = totalSeconds % 60L
         return when {
             days > 0L -> "Sisa ${days}h ${hours}j"
             hours > 0L -> "Sisa ${hours}j ${mins}m"
-            else -> "Sisa ${maxOf(1L, mins)}m"
+            mins > 0L -> "Sisa ${mins}m ${secs}d"
+            else -> "Sisa ${maxOf(1L, secs)}d"
         }
     }
 
@@ -182,13 +214,10 @@ object AuthManager {
 
     suspend fun startSessionWatcher(context: Context) {
         val app = context.applicationContext
-        while (true) {
-            if (session != null) {
-                if (!checkLocalExpiry(app)) {
-                    verifySavedSession(app, force = false)
-                }
-            }
-            delay(15_000L)
+        while (session != null) {
+            if (checkLocalExpiry(app)) break
+            verifySavedSession(app, force = false)
+            delay(1_000L)
         }
     }
 
@@ -197,7 +226,7 @@ object AuthManager {
         if (checkLocalExpiry(context)) return
 
         val now = System.currentTimeMillis()
-        if (!force && now - lastBgCheckAt < 25_000L) return
+        if (!force && now - lastBgCheckAt < 15_000L) return
         if (isCheckingSession) return
 
         isCheckingSession = true
@@ -221,7 +250,7 @@ object AuthManager {
                 val resolvedUser = res.optString("user", current.user).ifBlank { current.user }
                 val expire = res.optString("expire_date", current.expireDate)
                 if (isLocallyExpired(expire)) {
-                    logout(context, reason = "Masa aktif akun sudah habis.")
+                    logout(context, reason = "Masa aktif akun sudah habis. Silakan login ulang.")
                     return
                 }
                 val allowDebug = res.optBoolean("allow_debug", role.equals("Lord", ignoreCase = true))
@@ -237,8 +266,17 @@ object AuthManager {
                 enforceRoleRestrictions()
             } else {
                 val status = res.optString("status", "")
-                val msg = res.optString("message", "Sesi tidak valid atau telah berakhir.")
-                if (status in setOf("BANNED", "EXPIRED", "DEVICE_MISMATCH", "INVALID_CREDENTIALS")) {
+                val msg = res.optString("message", "Sesi tidak valid atau masa aktif telah berakhir.")
+                if (status.isBlank() || status.uppercase(Locale.US) in setOf(
+                        "BANNED",
+                        "EXPIRED",
+                        "INACTIVE",
+                        "NOT_FOUND",
+                        "DEVICE_MISMATCH",
+                        "INVALID_CREDENTIALS",
+                        "UNAUTHORIZED"
+                    )
+                ) {
                     logout(context, reason = msg)
                 }
             }

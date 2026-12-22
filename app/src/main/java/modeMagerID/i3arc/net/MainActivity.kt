@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppRepository.init(applicationContext)
         AuthManager.init(applicationContext)
+        AppUpdateManager.startBackgroundChecker(applicationContext)
         vm = ViewModelProvider(this)[MainViewModel::class.java]
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -236,3 +237,6 @@ private fun NavItem(item: TabItem, selected: Boolean, modifier: Modifier, onClic
         )
     }
 }
+
+
+

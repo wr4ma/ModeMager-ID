@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,4 +126,65 @@ fun AddressListEditor(
             }
         }
     }
+}
+
+@Composable
+fun AddressTemplatePickerDialog(
+    title: String,
+    subtitle: String,
+    currentRaw: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit
+) {
+    val c = ModeTheme.colors
+    var draft by remember { mutableStateOf(currentRaw) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+        titleContentColor = c.textPrimary,
+        textContentColor = c.textSecondary,
+        title = {
+            Column {
+                Text(
+                    text = ">_ ${title.uppercase()}",
+                    color = c.accent,
+                    fontSize = 14.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = subtitle,
+                    color = c.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        },
+        text = {
+            AddressListEditor(
+                label = "Kata kunci tujuan (pisah koma)",
+                value = draft,
+                onValueChange = { draft = it }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft) }) {
+                Text(
+                    text = "SIMPAN",
+                    color = c.accent,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "BATAL",
+                    color = c.textSecondary,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                )
+            }
+        }
+    )
 }

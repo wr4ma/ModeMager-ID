@@ -60,6 +60,13 @@ object AddressTemplates {
 
     fun count(text: String): Int = parse(text).distinctBy { it.lowercase() }.size
 
+    fun preview(text: String, limit: Int = 3): String {
+        val items = parse(text).distinctBy { it.lowercase() }
+        if (items.isEmpty()) return ""
+        val head = items.take(limit).joinToString(", ")
+        return if (items.size > limit) "$head +${items.size - limit}" else head
+    }
+
     /** Gabungkan kata kunci template ke isi yang sudah ada, tanpa duplikat. */
     fun merge(existing: String, template: AddressTemplate): String {
         val seen = HashSet<String>()

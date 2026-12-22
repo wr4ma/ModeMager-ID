@@ -46,14 +46,15 @@ import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
-import modeMagerID.i3arc.net.data.HomeZone
-import modeMagerID.i3arc.net.data.MapZone
+import modeMagerID.i3arc.net.data.MapZoneType
 import modeMagerID.i3arc.net.service.FloatingPanel
+import modeMagerID.i3arc.net.ui.components.AddressTemplatePickerDialog
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.CompactDecimalField
 import modeMagerID.i3arc.net.ui.components.CompactMetersField
 import modeMagerID.i3arc.net.ui.components.CompactMoneyField
 import modeMagerID.i3arc.net.ui.components.LineDivider
+import modeMagerID.i3arc.net.ui.components.MapRadiusPickerDialog
 import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
@@ -61,7 +62,6 @@ import modeMagerID.i3arc.net.ui.components.StatusDot
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
-import modeMagerID.i3arc.net.ui.map.MapRadiusPickerDialog
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.util.canDrawOverlay
 import modeMagerID.i3arc.net.util.isAccessibilityEnabled
@@ -113,105 +113,105 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = ">_ ",
-                        color = c.cyan,
-                        fontSize = 18.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "MODEMAGER",
-                        color = c.accent,
-                        fontSize = 20.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "INDRIVE_TERM // v$installedVer",
-                    color = c.textSecondary,
-                    fontSize = 11.sp,
+                    text = ">_ ",
+                    color = c.cyan,
+                    fontSize = 18.sp,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.6.sp
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "MODEMAGER",
+                    color = c.accent,
+                    fontSize = 20.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
                 )
             }
-
-            if (session != null) {
-                val remainingLabel = remember(session.expireDate, nowMs) {
-                    AuthManager.formatRemainingTime(session.expireDate, nowMs)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.surface2)
-                            .border(1.dp, c.cyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text(
-                            text = "${session.user} | ${session.role}",
-                            color = c.cyan,
-                            fontSize = 10.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = remainingLabel,
-                            color = if (remainingLabel == "Lifetime") c.success else c.textSecondary,
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.error.copy(alpha = 0.14f))
-                            .border(1.dp, c.error.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clickable { confirmLogout = true }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Logout",
-                            tint = c.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = "INDRIVE_TERM // v$installedVer",
+                color = c.textSecondary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.6.sp
+            )
         }
 
         AppCard(padding = 12.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 StatusChip(
                     label = "OVERLAY",
                     ok = overlayOn,
                     onClick = { openOverlaySettings(context) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.85f)
                 )
                 StatusChip(
                     label = "MONITOR",
                     ok = serviceReady,
                     onClick = { openAccessibilitySettings(context) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.85f)
                 )
+                if (session != null) {
+                    val remainingLabel = remember(session.expireDate, nowMs) {
+                        AuthManager.formatRemainingTime(session.expireDate, nowMs)
+                    }
+                    Row(
+                        modifier = Modifier.weight(1.3f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(c.surface2)
+                                .border(1.dp, c.cyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            Text(
+                                text = "${session.user} | ${session.role}",
+                                color = c.cyan,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = remainingLabel,
+                                color = if (remainingLabel == "Lifetime") c.success else c.textSecondary,
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(c.error.copy(alpha = 0.14f))
+                                .border(1.dp, c.error.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .clickable { confirmLogout = true }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "Logout",
+                                tint = c.error,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
             }
             if (!serviceReady) {
                 Spacer(Modifier.height(6.dp))
@@ -263,7 +263,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 if (active) {
                     SecondaryButton(
                         text = "STOP",
-                        onClick = { vm.setMonitoring(false) },
+                        onClick = { vm.updateMonitoring(false) },
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
@@ -273,7 +273,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         text = "START",
                         enabled = accessibilityOn,
                         onClick = {
-                            vm.setMonitoring(true)
+                            vm.updateMonitoring(true)
                             if (s.floatingPanel) FloatingPanel.show(context)
                         },
                         modifier = Modifier
@@ -625,9 +625,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
     if (showWhitelistMapPicker) {
         MapRadiusPickerDialog(
-            title = "Whitelist Zona Tujuan",
-            subtitle = "Order dengan tujuan di dalam lingkaran ini akan diproses",
-            accentColor = c.accent,
+            zoneType = MapZoneType.WHITELIST,
             initialZone = s.mapWhitelist,
             onDismiss = { showWhitelistMapPicker = false },
             onSave = { zone ->
@@ -639,9 +637,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
     if (showBlacklistMapPicker) {
         MapRadiusPickerDialog(
-            title = "Blacklist Zona Merah",
-            subtitle = "Order dengan tujuan di dalam lingkaran ini otomatis ditolak",
-            accentColor = c.error,
+            zoneType = MapZoneType.BLACKLIST,
             initialZone = s.mapBlacklist,
             onDismiss = { showBlacklistMapPicker = false },
             onSave = { zone ->
@@ -652,30 +648,15 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     }
 
     if (showHomeMapPicker) {
-        val initialMap = MapZone(
-            enabled = s.homeZone.enabled,
-            latitude = s.homeZone.latitude,
-            longitude = s.homeZone.longitude,
-            radiusM = s.homeZone.radiusM,
-            label = s.homeZone.label
-        )
         MapRadiusPickerDialog(
-            title = "Titik Basecamp Pulang",
-            subtitle = "Order dengan tujuan di dalam radius ini diprioritaskan saat Mode Pulang aktif",
-            accentColor = c.cyan,
-            initialZone = initialMap,
+            zoneType = MapZoneType.HOME,
+            initialZone = s.homeZone,
             onDismiss = { showHomeMapPicker = false },
             onSave = { zone ->
                 vm.updateSettings { st ->
                     st.copy(
                         homeModeActive = true,
-                        homeZone = HomeZone(
-                            enabled = true,
-                            latitude = zone.latitude,
-                            longitude = zone.longitude,
-                            radiusM = zone.radiusM,
-                            label = zone.label
-                        )
+                        homeZone = zone.copy(enabled = true)
                     )
                 }
                 showHomeMapPicker = false
@@ -768,15 +749,15 @@ private fun StatusChip(label: String, ok: Boolean, onClick: () -> Unit, modifier
             .background(c.surface2)
             .border(1.dp, border, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(if (ok) c.success else c.error)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = label,
             color = c.textPrimary,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

@@ -637,3 +637,60 @@ fun SecondaryButton(
         )
     }
 }
+
+@Composable
+fun CompactMoneyField(
+    label: String,
+    value: Int,
+    onValue: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    NumberField(
+        label = label,
+        initial = value.toString(),
+        enabled = true,
+        decimal = false,
+        isError = false,
+        modifier = modifier,
+        onTextChange = { onValue(it.toIntOrNull() ?: 0) }
+    )
+}
+
+@Composable
+fun CompactMetersField(
+    label: String,
+    meters: Int,
+    onMeters: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    NumberField(
+        label = label,
+        initial = meters.toString(),
+        enabled = true,
+        decimal = false,
+        isError = false,
+        modifier = modifier.fillMaxWidth(),
+        onTextChange = { onMeters(it.toIntOrNull() ?: 0) }
+    )
+}
+
+@Composable
+fun CompactDecimalField(
+    label: String,
+    value: Double,
+    onValue: (Double) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    NumberField(
+        label = label,
+        initial = String.format(java.util.Locale.US, "%.2f", value),
+        enabled = true,
+        decimal = true,
+        isError = false,
+        modifier = modifier.fillMaxWidth(),
+        onTextChange = { raw ->
+            val v = raw.replace(',', '.').toDoubleOrNull()
+            if (v != null) onValue(v.coerceIn(0.0, 5.0))
+        }
+    )
+}

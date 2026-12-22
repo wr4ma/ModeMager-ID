@@ -34,7 +34,7 @@ data class UpdateUiState(
     val showDialog: Boolean = false,
     val hasUpdate: Boolean = false,
     val isChecking: Boolean = false,
-    val statusText: String = "Otomatis di background",
+    val statusText: String = "Mengecek versi...",
     val currentVersion: Int = 1,
     val latestVersion: Int = 1,
     val isDownloading: Boolean = false,
@@ -53,14 +53,14 @@ object AppUpdateManager {
     private const val APK_URL =
         "https://raw.githubusercontent.com/$GITHUB_USER/$GITHUB_REPO/$BRANCH/released/ModeMager-ID.apk"
 
-    private const val CHECK_INTERVAL_MS = 30_000L
+    private const val CHECK_INTERVAL_MS = 20_000L
     private const val UPDATE_CHANNEL_ID = "modemager_updates"
     private const val UPDATE_NOTIF_ID = 1002
 
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val backgroundStarted = AtomicBoolean(false)
+    private val checkInFlight = AtomicBoolean(false)
 
-    private var dismissedVersion: Int? = null
     private var notifiedVersion: Int? = null
 
     private val _state = MutableStateFlow(UpdateUiState())
@@ -68,6 +68,13 @@ object AppUpdateManager {
 
     fun startBackgroundChecker(context: Context) {
         val appContext = context.applicationContext
+        val localVer = getInstalledVersionCode(appContext)
+        if (_state.value.currentVersion == 1 && localVer > 1) {
+            _state.value = _state.value.copy(
+                currentVersion = localVer,
+                latestVersion = maxOf(_state.value.latestVersion, localVer)
+            )
+        }
         if (!backgroundStarted.compareAndSet(false, true)) return
 
         bgScope.launch {
@@ -88,65 +95,80 @@ object AppUpdateManager {
     }
 
     suspend fun checkForUpdate(context: Context, manual: Boolean = false) {
-        if (_state.value.isDownloading || _state.value.isChecking) return
+        if (_state.value.isDownloading) return
 
         val appContext = context.applicationContext
         val localVersion = getInstalledVersionCode(appContext)
 
-        if (manual) {
+        if (_state.value.hasUpdate && _state.value.latestVersion > localVersion && !_state.value.showDialog) {
             _state.value = _state.value.copy(
-                isChecking = true,
-                statusText = "Memeriksa..."
+                showDialog = true,
+                currentVersion = localVersion,
+                statusText = "Tersedia v${_state.value.latestVersion}"
             )
         }
 
-        val remoteVersion = fetchRemoteVersion()
-        if (remoteVersion == null) {
-            if (manual) {
+        if (!checkInFlight.compareAndSet(false, true)) return
+
+        try {
+            if (manual || !_state.value.hasUpdate) {
+                _state.value = _state.value.copy(
+                    isChecking = true,
+                    currentVersion = localVersion,
+                    statusText = "Mengecek versi..."
+                )
+            }
+
+            val remoteVersion = fetchRemoteVersion()
+            if (remoteVersion == null) {
                 _state.value = _state.value.copy(
                     isChecking = false,
+                    currentVersion = localVersion,
                     statusText = if (_state.value.hasUpdate) {
                         "Tersedia v${_state.value.latestVersion}"
                     } else {
-                        "Gagal memeriksa"
+                        "Gagal cek versi"
                     }
                 )
-                showToast(appContext, "Gagal memeriksa pembaruan. Cek koneksi internet.")
+                if (manual) {
+                    showToast(appContext, "Gagal memeriksa pembaruan. Cek koneksi internet.")
+                }
+                return
             }
-            return
-        }
 
-        if (remoteVersion > localVersion) {
-            val shouldOpenPopup = true
-            _state.value = _state.value.copy(
-                showDialog = if (shouldOpenPopup) true else _state.value.showDialog,
-                hasUpdate = true,
-                isChecking = false,
-                statusText = "Tersedia v$remoteVersion",
-                currentVersion = localVersion,
-                latestVersion = remoteVersion,
-                errorMessage = null
-            )
-            if (!manual && notifiedVersion != remoteVersion && !isAppInForeground(appContext)) {
-                notifiedVersion = remoteVersion
-                postUpdateNotification(appContext, remoteVersion)
+            if (remoteVersion > localVersion) {
+                _state.value = _state.value.copy(
+                    showDialog = true,
+                    hasUpdate = true,
+                    isChecking = false,
+                    statusText = "Tersedia v$remoteVersion",
+                    currentVersion = localVersion,
+                    latestVersion = remoteVersion,
+                    errorMessage = null
+                )
+                if (!manual && notifiedVersion != remoteVersion && !isAppInForeground(appContext)) {
+                    notifiedVersion = remoteVersion
+                    postUpdateNotification(appContext, remoteVersion)
+                }
+            } else {
+                _state.value = _state.value.copy(
+                    showDialog = false,
+                    hasUpdate = false,
+                    isChecking = false,
+                    statusText = "Versi terbaru (v$localVersion)",
+                    currentVersion = localVersion,
+                    latestVersion = localVersion
+                )
+                if (manual) {
+                    showToast(appContext, "Aplikasi sudah versi terbaru (v$localVersion)")
+                }
             }
-        } else {
-            _state.value = _state.value.copy(
-                hasUpdate = false,
-                isChecking = false,
-                statusText = "Versi terbaru (v$localVersion)",
-                currentVersion = localVersion,
-                latestVersion = localVersion
-            )
-            if (manual) {
-                showToast(appContext, "Aplikasi sudah versi terbaru (v$localVersion)")
-            }
+        } finally {
+            checkInFlight.set(false)
         }
     }
 
     fun openDialog() {
-        dismissedVersion = null
         _state.value = _state.value.copy(
             showDialog = true,
             errorMessage = null
@@ -155,7 +177,6 @@ object AppUpdateManager {
 
     fun dismissDialog() {
         if (!_state.value.isDownloading) {
-            dismissedVersion = _state.value.latestVersion
             _state.value = _state.value.copy(showDialog = false, errorMessage = null)
         }
     }
