@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val verFile = rootProject.file("released/Ver.wr")
+val appVerCode = if (verFile.exists()) {
+    verFile.readText().trim().toIntOrNull() ?: 17
+} else {
+    17
+}
+
 android {
     namespace = "modeMagerID.i3arc.net"
     compileSdk = 34
@@ -11,8 +18,8 @@ android {
         applicationId = "modeMagerID.i3arc.net"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.3.1"
+        versionCode = appVerCode
+        versionName = "1.3.$appVerCode"
     }
 
     signingConfigs {

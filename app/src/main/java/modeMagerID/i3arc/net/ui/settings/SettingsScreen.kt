@@ -293,7 +293,14 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(12.dp))
             InfoLine("Nama", APP_NAME)
             InfoLine("Developer", APP_DEVELOPER)
-            InfoLine("Versi", APP_VERSION)
+            val installedVer = remember {
+                try {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: APP_VERSION
+                } catch (_: Exception) {
+                    APP_VERSION
+                }
+            }
+            InfoLine("Versi", installedVer)
             Spacer(Modifier.height(8.dp))
             Text(text = APP_DESCRIPTION, color = c.textSecondary, fontSize = 13.sp)
         }

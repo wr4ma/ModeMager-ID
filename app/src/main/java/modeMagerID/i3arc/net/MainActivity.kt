@@ -47,7 +47,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import modeMagerID.i3arc.net.update.AppUpdateManager
+import modeMagerID.i3arc.net.update.AutoUpdateHandler
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.bookkeeping.BookkeepingScreen
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ModeMagerTheme(themeMode = vm.settings.themeMode) {
                 AppRoot(vm)
+                AutoUpdateHandler()
             }
         }
     }
@@ -91,6 +96,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()
+        AppUpdateManager.resumePendingInstallIfPermitted(applicationContext)
+        lifecycleScope.launch {
+            AppUpdateManager.checkForUpdate(applicationContext)
+        }
         // Beri waktu 1,5 dtk agar sistem sempat menyambungkan service sebelum dicek.
         healHandler.removeCallbacks(healTask)
         healHandler.postDelayed(healTask, 1500)
