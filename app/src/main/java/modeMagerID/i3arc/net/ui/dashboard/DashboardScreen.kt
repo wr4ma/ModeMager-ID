@@ -113,105 +113,115 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = ">_ ",
+                        color = c.cyan,
+                        fontSize = 18.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "MODEMAGER",
+                        color = c.accent,
+                        fontSize = 20.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    text = ">_ ",
-                    color = c.cyan,
-                    fontSize = 18.sp,
+                    text = "INDRIVE_TERM // v$installedVer",
+                    color = c.textSecondary,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "MODEMAGER",
-                    color = c.accent,
-                    fontSize = 20.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = "INDRIVE_TERM // v$installedVer",
-                color = c.textSecondary,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.6.sp
-            )
+
+            if (session != null) {
+                val remainingLabel = remember(session.expireDate, nowMs) {
+                    AuthManager.formatRemainingTime(session.expireDate, nowMs)
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.cyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            text = "${session.user} | ${session.role}",
+                            color = c.cyan,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = remainingLabel,
+                            color = if (remainingLabel == "Lifetime") c.success else c.textSecondary,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.error.copy(alpha = 0.14f))
+                            .border(1.dp, c.error.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .clickable { confirmLogout = true }
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Logout",
+                            tint = c.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
         }
 
         AppCard(padding = 12.dp) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusChip(
                     label = "OVERLAY",
                     ok = overlayOn,
                     onClick = { openOverlaySettings(context) },
-                    modifier = Modifier.weight(0.85f)
+                    modifier = Modifier.weight(1f)
                 )
                 StatusChip(
                     label = "MONITOR",
                     ok = serviceReady,
                     onClick = { openAccessibilitySettings(context) },
-                    modifier = Modifier.weight(0.85f)
+                    modifier = Modifier.weight(1f)
                 )
-                if (session != null) {
-                    val remainingLabel = remember(session.expireDate, nowMs) {
-                        AuthManager.formatRemainingTime(session.expireDate, nowMs)
-                    }
-                    Row(
-                        modifier = Modifier.weight(1.3f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(c.surface2)
-                                .border(1.dp, c.cyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            Text(
-                                text = "${session.user} | ${session.role}",
-                                color = c.cyan,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = remainingLabel,
-                                color = if (remainingLabel == "Lifetime") c.success else c.textSecondary,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(c.error.copy(alpha = 0.14f))
-                                .border(1.dp, c.error.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                .clickable { confirmLogout = true }
-                                .padding(horizontal = 8.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                contentDescription = "Logout",
-                                tint = c.error,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
             }
             if (!serviceReady) {
                 Spacer(Modifier.height(6.dp))
