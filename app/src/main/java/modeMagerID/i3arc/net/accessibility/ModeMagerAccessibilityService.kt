@@ -256,11 +256,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             val rating = OrderParser.parseRating(texts.joinToString(" "))
             if (acceptBtn != null || dist != null || price != null) {
                 hasOrderContent = true
-                debugTrace?.append("[PREVIEW MONITOR OFF] price=").append(price)
-                    ?.append(" distM=").append(dist)
-                    ?.append(" rating=").append(rating)
-                    ?.append(" acceptBtn=").append(acceptBtn?.text)
-                    ?.append('\n')
+                debugTrace?.apply {
+                    append("[PREVIEW MONITOR OFF] price=").append(price)
+                    append(" distM=").append(dist)
+                    append(" rating=").append(rating)
+                    append(" acceptBtn=").append(acceptBtn?.text)
+                    append('\n')
+                }
             }
         }
 
@@ -458,13 +460,15 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         }
 
-        debugTrace?.append("[DETAIL] btn=\"").append(button.text)
-            ?.append("\" price=").append(price)
-            ?.append(" distM=").append(distance)
-            ?.append(" rating=").append(rating)
-            ?.append(" dest=\"").append(destination).append('"')
-            ?.append(" -> ").append(status).append(": ").append(reason)
-            ?.append('\n')
+        debugTrace?.apply {
+            append("[DETAIL] btn=\"").append(button.text)
+            append("\" price=").append(price)
+            append(" distM=").append(distance)
+            append(" rating=").append(rating)
+            append(" dest=\"").append(destination).append('"')
+            append(" -> ").append(status).append(": ").append(reason)
+            append('\n')
+        }
 
         record(sig, order, status, reason + destinationNote(order, s))
         return needsRetry
@@ -578,13 +582,15 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 }
             }
 
-            debugTrace?.append("[LIST #").append(idx).append("] anchor=\"").append(anchor.text)
-                ?.append("\" price=").append(price)
-                ?.append(" distM=").append(distance)
-                ?.append(" rating=").append(rating)
-                ?.append(" dest=\"").append(order.destinationText).append('"')
-                ?.append(" -> ").append(status).append(": ").append(reason)
-                ?.append('\n')
+            debugTrace?.apply {
+                append("[LIST #").append(idx).append("] anchor=\"").append(anchor.text)
+                append("\" price=").append(price)
+                append(" distM=").append(distance)
+                append(" rating=").append(rating)
+                append(" dest=\"").append(order.destinationText).append('"')
+                append(" -> ").append(status).append(": ").append(reason)
+                append('\n')
+            }
 
             record(sig, order, status, reason + destinationNote(order, s))
         }
