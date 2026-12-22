@@ -1,19 +1,13 @@
 package modeMagerID.i3arc.net.ui.splash
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
@@ -21,27 +15,15 @@ import modeMagerID.i3arc.net.ui.theme.ModeTheme
 @Composable
 fun SplashScreen() {
     val c = ModeTheme.colors
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(c.background),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer {
-                alpha = appear.value
-                val s = 0.94f + 0.06f * appear.value
-                scaleX = s
-                scaleY = s
-            }
-        ) {
-            Text(text = "ModeMager", color = c.accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text(text = "Indrive", color = c.textSecondary, fontSize = 14.sp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text = "ModeMager", color = c.accent, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text(text = "inDrive Assistant", color = c.textSecondary, fontSize = 13.sp)
         }
     }
 }

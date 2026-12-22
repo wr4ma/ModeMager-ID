@@ -11,7 +11,7 @@ object SettingsStore {
         val d = AppSettings()
         val theme = try {
             ThemeMode.valueOf(p.getString("theme", d.themeMode.name) ?: d.themeMode.name)
-        } catch (e: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             d.themeMode
         }
         return AppSettings(
@@ -31,10 +31,7 @@ object SettingsStore {
             addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             addressBlacklistFilter = p.getBoolean("addressBlacklistFilter", d.addressBlacklistFilter),
             addressBlacklist = p.getString("addressBlacklist", d.addressBlacklist) ?: d.addressBlacklist,
-            floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
-            showFinance = p.getBoolean("showFinance", d.showFinance),
-            balanceKeywords = p.getString("balanceKeywords", d.balanceKeywords) ?: d.balanceKeywords,
-            earningsKeywords = p.getString("earningsKeywords", d.earningsKeywords) ?: d.earningsKeywords
+            floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel)
         )
     }
 
@@ -45,29 +42,6 @@ object SettingsStore {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean("monitoring", on)
             .apply()
-    }
-
-    fun loadFinance(context: Context): FinanceSnapshot {
-        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        val hasB = p.contains("finBalance")
-        val hasE = p.contains("finEarnings")
-        return FinanceSnapshot(
-            balance = if (hasB) p.getLong("finBalance", 0L) else null,
-            balanceLabel = p.getString("finBalanceLabel", "") ?: "",
-            earnings = if (hasE) p.getLong("finEarnings", 0L) else null,
-            earningsLabel = p.getString("finEarningsLabel", "") ?: "",
-            updatedAt = p.getLong("finUpdatedAt", 0L)
-        )
-    }
-
-    fun saveFinance(context: Context, f: FinanceSnapshot) {
-        val e = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-        if (f.balance != null) e.putLong("finBalance", f.balance) else e.remove("finBalance")
-        if (f.earnings != null) e.putLong("finEarnings", f.earnings) else e.remove("finEarnings")
-        e.putString("finBalanceLabel", f.balanceLabel)
-        e.putString("finEarningsLabel", f.earningsLabel)
-        e.putLong("finUpdatedAt", f.updatedAt)
-        e.apply()
     }
 
     fun save(context: Context, s: AppSettings) {
@@ -89,9 +63,6 @@ object SettingsStore {
             .putBoolean("addressBlacklistFilter", s.addressBlacklistFilter)
             .putString("addressBlacklist", s.addressBlacklist)
             .putBoolean("floatingPanel", s.floatingPanel)
-            .putBoolean("showFinance", s.showFinance)
-            .putString("balanceKeywords", s.balanceKeywords)
-            .putString("earningsKeywords", s.earningsKeywords)
             .apply()
     }
 }

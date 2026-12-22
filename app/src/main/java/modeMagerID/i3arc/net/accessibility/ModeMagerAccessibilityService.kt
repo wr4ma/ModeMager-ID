@@ -15,15 +15,10 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import modeMagerID.i3arc.net.filter.TextMatch
 import androidx.core.app.NotificationCompat
 import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
-import modeMagerID.i3arc.net.data.FinanceReading
 import modeMagerID.i3arc.net.data.Order
 import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
@@ -33,19 +28,16 @@ import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
-private const val EVENT_DELAY_MS = 200L
-private const val DETAIL_CLICK_COOLDOWN_MS = 1500L
-private const val OFFER_CLICK_COOLDOWN_MS = 3500L
-private const val ROW_CLICK_COOLDOWN_MS = 3000L
+private const val EVENT_DELAY_MS = 120L
+private const val DETAIL_CLICK_COOLDOWN_MS = 900L
+private const val OFFER_CLICK_COOLDOWN_MS = 2500L
+private const val ROW_CLICK_COOLDOWN_MS = 1800L
 private const val CLICK_WINDOW_MS = 12000L
-private const val ORDER_RETRY_MS = 350L
+private const val ORDER_RETRY_MS = 280L
 private const val ORDER_WATCH_MS = 25000L
 private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 8000L
-private const val FINANCE_INTERVAL_MS = 3000L
-private const val FINANCE_TICK_MS = 5000L
 private const val DUMP_INTERVAL_MS = 4000L
-private const val FULL_SCAN_INTERVAL_MS = 6000L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -54,10 +46,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
     private var lastDumpAt = 0L
-    private var lastFinanceAt = 0L
-    private var lastFullScanAt = 0L
     private var nextAllowedAt = 0L
-    private var tickScheduled = false
 
     private var urgent = false
     private var lastOrderSeenAt = 0L
@@ -73,7 +62,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             pending = false
             val start = SystemClock.elapsedRealtime()
             if (start < nextAllowedAt) {
-                // Pembacaan sebelumnya berat: tunda agar inDrive tidak tertahan (mis. loading tak selesai).
                 pending = true
                 handler.postDelayed(this, nextAllowedAt - start)
                 return
@@ -81,21 +69,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             urgent = false
             try {
                 processScreen()
-            } catch (e: Exception) {
-                // Fail-safe: jika ada kesalahan, tidak ada tindakan.
+            } catch (_: Exception) {
+                // Fail-safe
             }
             val cost = SystemClock.elapsedRealtime() - start
-            // Rem hanya untuk layar non-order (mis. Performa); layar order tidak boleh ditunda.
             if (cost > 150L && !urgent) {
-                nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 500L)
+                nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 400L)
             }
         }
-    }
-
-    // Pembacaan berkala selama inDrive terbuka, supaya layar yang diam (tanpa event) tetap diperbarui.
-    private val tick: Runnable = Runnable {
-        tickScheduled = false
-        task.run()
     }
 
     override fun onServiceConnected() {
@@ -103,15 +84,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         AppRepository.init(applicationContext)
         AppRepository.updateServiceConnected(true)
         startKeepAlive()
-        // Pulihkan panel melayang bila sesi monitoring sebelumnya masih ON
-        // (mis. proses aplikasi sempat dimatikan sistem lalu service tersambung lagi).
         if (AppRepository.settings.floatingPanel && AppRepository.monitoring) {
             FloatingPanel.show(applicationContext)
         }
     }
 
-    // Notifikasi foreground ringan: membuat proses jauh lebih sulit dimatikan MIUI saat
-    // aplikasi ditutup / RAM dibersihkan. (Force-stop tetap menonaktifkan service, lihat Pengaturan.)
     private fun startKeepAlive() {
         try {
             val nm = getSystemService(NotificationManager::class.java)
@@ -139,8 +116,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             } else {
                 startForeground(KEEP_ALIVE_NOTIF_ID, n)
             }
-        } catch (e: Exception) {
-            // Gagal membuat notifikasi tidak boleh menghentikan service.
+        } catch (_: Exception) {
         }
     }
 
@@ -152,6 +128,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.packageName?.toString() != INDRIVE_PACKAGE) return
+        val type = event.eventType
+        // Ketika jendela popup/modal order baru muncul, proses seketika tanpa jeda.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            handler.removeCallbacks(task)
+            pending = false
+            nextAllowedAt = 0L
+            task.run()
+            return
+        }
         if (!pending) {
             pending = true
             handler.postDelayed(task, EVENT_DELAY_MS)
@@ -162,26 +149,39 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(task)
-        handler.removeCallbacks(tick)
         AppRepository.updateServiceConnected(false)
         try {
             stopForeground(true)
-        } catch (e: Exception) {
-            // abaikan
+        } catch (_: Exception) {
         }
         super.onDestroy()
     }
 
-    // Semua jendela inDrive (layar utama + dialog/lelang yang bisa berupa jendela terpisah).
+    /**
+     * Kumpulkan semua jendela inDrive yang diurutkan dari yang paling depan/aktif ke belakang,
+     * sehingga jendela detail/lelang yang muncul sebagai modal/dialog selalu diprioritaskan.
+     */
     private fun findInDriveRoots(): List<AccessibilityNodeInfo> {
-        val out = ArrayList<AccessibilityNodeInfo>()
-        for (w in windows) {
-            val r = w.root ?: continue
-            if (r.packageName?.toString() == INDRIVE_PACKAGE) out.add(r)
+        val winList = try {
+            windows.filter { it.root?.packageName?.toString() == INDRIVE_PACKAGE }
+                .sortedWith(
+                    compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isActive }
+                        .thenByDescending { it.isFocused }
+                        .thenByDescending { it.layer }
+                )
+        } catch (_: Exception) {
+            emptyList()
         }
-        if (out.isEmpty()) {
-            val r = rootInActiveWindow
-            if (r != null && r.packageName?.toString() == INDRIVE_PACKAGE) out.add(r)
+        val out = ArrayList<AccessibilityNodeInfo>()
+        for (w in winList) {
+            val r = w.root ?: continue
+            out.add(r)
+        }
+        val activeRoot = rootInActiveWindow
+        if (activeRoot != null && activeRoot.packageName?.toString() == INDRIVE_PACKAGE) {
+            if (out.none { it == activeRoot }) {
+                out.add(0, activeRoot)
+            }
         }
         return out
     }
@@ -189,159 +189,95 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun processScreen() {
         val roots = findInDriveRoots()
         if (roots.isEmpty()) return
-        val root = roots[0]
         val now = SystemClock.elapsedRealtime()
         val s = AppRepository.settings
+        val dm = resources.displayMetrics
 
-        // 1) PRIORITAS: order (lelang / daftar). Dikerjakan lebih dulu, sebelum dump & saldo.
+        // 1) PRIORITAS: order (jendela detail/lelang maupun daftar).
         if (AppRepository.monitoring) {
-            val all = ArrayList<NodeItem>()
-            for (r in roots) NodeReader.collect(r, all)
+            var handledAny = false
+            var needsRetry = false
+            var onDetailWindow = false
 
-            val texts = all.map { it.text }
-            val type = detectType(texts)
-            val button = all.firstOrNull { it.text.startsWith("Terima dengan harga", ignoreCase = true) }
+            // Periksa tiap jendela inDrive secara terpisah agar jendela popup order tidak tercampur
+            // dengan daftar order di layar belakang.
+            for (r in roots) {
+                val windowItems = ArrayList<NodeItem>()
+                NodeReader.collect(r, windowItems, dm.widthPixels, dm.heightPixels)
+                if (windowItems.isEmpty()) continue
 
-            val onOrderScreen: Boolean
-            val needsRetry: Boolean
-            if (button != null) {
-                onOrderScreen = true
-                needsRetry = handleDetail(all, texts, button, type, s)
-            } else {
-                val list = handleList(all, type, s)
-                onOrderScreen = list.first
-                needsRetry = list.second
+                val texts = windowItems.map { it.text }
+                val type = detectType(texts)
+                val acceptBtn = findAcceptButton(windowItems)
+
+                if (acceptBtn != null) {
+                    handledAny = true
+                    onDetailWindow = true
+                    needsRetry = handleDetail(windowItems, texts, acceptBtn, type, s)
+                    break
+                }
             }
 
-            if (onOrderScreen) {
+            if (!onDetailWindow) {
+                val all = ArrayList<NodeItem>()
+                for (r in roots) {
+                    NodeReader.collect(r, all, dm.widthPixels, dm.heightPixels)
+                }
+                val type = detectType(all.map { it.text })
+                val listResult = handleList(all, type, s)
+                handledAny = listResult.first
+                needsRetry = listResult.second
+            }
+
+            if (handledAny) {
                 urgent = true
                 nextAllowedAt = 0L
                 if (now - lastOrderSeenAt > 3000L) orderFirstSeenAt = now
                 lastOrderSeenAt = now
-                // Layar order sering terisi bertahap: baca ulang cepat sampai klik berhasil
-                // (atau batas waktu habis), tidak hanya menunggu event berikutnya dari inDrive.
                 if (needsRetry && now - orderFirstSeenAt < ORDER_WATCH_MS && !pending) {
                     pending = true
                     handler.postDelayed(task, ORDER_RETRY_MS)
                 }
-                // Layar lelang: fokus ke klik, tunda dump & saldo.
-                if (button != null) return
+                if (onDetailWindow) return
             }
         }
 
-        // 2) Tidak mendesak: dump Node Inspector dan saldo/pendapatan.
+        // 2) Dump Node Inspector ringan hanya bila diperlukan.
         if (now - lastDumpAt > DUMP_INTERVAL_MS) {
             lastDumpAt = now
-            AppRepository.updateDump(NodeReader.dump(root))
-        }
-        if (s.showFinance && !tickScheduled) {
-            tickScheduled = true
-            handler.postDelayed(tick, FINANCE_TICK_MS)
-        }
-        val sinceFinance = now - lastFinanceAt
-        val needFinance = s.showFinance && sinceFinance > FINANCE_INTERVAL_MS
-        if (s.showFinance && !needFinance && !pending) {
-            // Terlalu cepat sejak pembacaan terakhir: jadwalkan satu pembacaan ulang.
-            pending = true
-            handler.postDelayed(task, FINANCE_INTERVAL_MS - sinceFinance + 100)
-        }
-        if (needFinance) {
-            lastFinanceAt = now
-            scanFinance(root, s)
+            AppRepository.updateDump(NodeReader.dump(roots[0]))
         }
     }
 
-    // Satu bacaan saldo/pendapatan beserta ukuran grup tempat ia ditemukan (grup kecil = lebih meyakinkan).
-    private class FinanceCandidate(val reading: FinanceReading, val groupSize: Int)
-
-    // Baca saldo & pendapatan untuk panel melayang (jalan walau monitoring OFF).
-    // Alur: 1) cari NODE LABEL yang benar-benar label, 2) baca nominal hanya di grup kecil
-    // satu induk dengan label itu, 3) pilih bacaan paling meyakinkan (grup terkecil).
-    private fun scanFinance(root: AccessibilityNodeInfo, s: AppSettings) {
-        val dm = resources.displayMetrics
-        val balanceKeys = FinanceParser.keywordList(s.balanceKeywords)
-        val earningsKeys = FinanceParser.keywordList(s.earningsKeywords)
-
-        val labels = ArrayList<Pair<AccessibilityNodeInfo, Boolean>>() // (node, true = saldo)
-        var mode = "cepat"
-
-        // 1a) cara hemat: pencarian teks oleh sistem
-        fun findByApi(keys: List<String>, isBalance: Boolean) {
-            for (key in keys) {
-                val hits = root.findAccessibilityNodeInfosByText(key) ?: continue
-                for (hit in hits.take(6)) {
-                    val text = FinanceParser.normalize(NodeReader.textOf(hit))
-                    if (FinanceParser.isLabel(text, keys)) labels.add(Pair(hit, isBalance))
+    /**
+     * Cari tombol terima order pada layar detail/jendela lelang.
+     * Mendukung tombol tunggal maupun container clickable yang membungkus label + nominal harga.
+     */
+    private fun findAcceptButton(items: List<NodeItem>): NodeItem? {
+        for (item in items) {
+            if (OrderParser.isAcceptButtonText(item.text)) {
+                val clickableParent = findClickableAncestor(item.node)
+                if (clickableParent != null) {
+                    val combined = NodeReader.combinedSubtreeText(clickableParent)
+                    val rect = Rect()
+                    clickableParent.getBoundsInScreen(rect)
+                    val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
+                    val bestText = if (combined.isNotBlank()) combined else item.text
+                    return NodeItem(clickableParent, bestText, bestRect)
                 }
+                return item
             }
         }
-        findByApi(balanceKeys, true)
-        findByApi(earningsKeys, false)
-
-        // 1b) cadangan: telusuri layar (paling sering tiap 6 detik) bila pencarian sistem kosong
-        var scanned = 0
-        if (labels.isEmpty()) {
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastFullScanAt < FULL_SCAN_INTERVAL_MS) return
-            lastFullScanAt = now
-            mode = "penuh"
-            val items = ArrayList<NodeItem>()
-            NodeReader.collectOnScreen(root, items, dm.widthPixels, dm.heightPixels)
-            scanned = items.size
-            for (item in items) {
-                val text = FinanceParser.normalize(item.text)
-                if (FinanceParser.isLabel(text, balanceKeys)) labels.add(Pair(item.node, true))
-                else if (FinanceParser.isLabel(text, earningsKeys)) labels.add(Pair(item.node, false))
-            }
-        }
-
-        // 2) + 3) baca nominal di sekitar tiap label, ambil yang terbaik per jenis
-        var bestBalance: FinanceCandidate? = null
-        var bestEarnings: FinanceCandidate? = null
-        for (entry in labels.take(10)) {
-            val cand = readAroundLabel(entry.first, dm.density, dm.widthPixels, dm.heightPixels) ?: continue
-            if (entry.second) {
-                if (isBetter(cand, bestBalance)) bestBalance = cand
-            } else {
-                if (isBetter(cand, bestEarnings)) bestEarnings = cand
-            }
-        }
-        AppRepository.updateFinance(bestBalance?.reading, bestEarnings?.reading)
-
-        // Diagnosa singkat yang tampil di Node Inspector.
-        val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-        AppRepository.updateFinanceDebug(
-            time + " | mode " + mode + (if (scanned > 0) " (" + scanned + " teks)" else "") +
-                " | label " + labels.size +
-                " | saldo=" + describe(bestBalance) + " | pendapatan=" + describe(bestEarnings)
-        )
+        return null
     }
 
-    private fun describe(c: FinanceCandidate?): String =
-        if (c == null) "x" else c.reading.amount.toString() + " [" + c.reading.label + ", grup " + c.groupSize + "]"
-
-    private fun isBetter(c: FinanceCandidate, old: FinanceCandidate?): Boolean =
-        old == null || c.groupSize < old.groupSize ||
-            (c.groupSize == old.groupSize && c.reading.label.length < old.reading.label.length)
-
-    // Naik maksimal 3 tingkat dari label; di tiap tingkat baca grup (subtree) kecil dan cari nominal
-    // yang menempel pada label. Berhenti jika grup terlalu besar (berisi bagian layar lain).
-    private fun readAroundLabel(label: AccessibilityNodeInfo, density: Float, screenW: Int, screenH: Int): FinanceCandidate? {
-        val labelRect = Rect()
-        label.getBoundsInScreen(labelRect)
-        var group: AccessibilityNodeInfo = label
-        for (level in 1..3) {
-            val parent = group.parent ?: break
-            group = parent
-            val items = ArrayList<NodeItem>()
-            NodeReader.collectOnScreen(group, items, screenW, screenH, 0, 30)
-            if (items.size >= 30) break
-            val sorted = items.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
-            val fin = sorted.map { FinanceItem(FinanceParser.normalize(it.text), it.bounds) }
-            val idx = fin.indexOfFirst { it.bounds == labelRect }
-            if (idx < 0) continue
-            val amount = FinanceParser.amountFor(fin, idx, density) ?: continue
-            return FinanceCandidate(FinanceReading(FinanceParser.cleanLabel(fin[idx].text), amount), fin.size)
+    private fun findClickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var cur: AccessibilityNodeInfo? = node
+        var up = 0
+        while (cur != null && up < 6) {
+            if (cur.isClickable && cur.isEnabled) return cur
+            cur = cur.parent
+            up++
         }
         return null
     }
@@ -349,14 +285,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun detectType(texts: List<String>): OrderType {
         val joined = texts.joinToString(" ").lowercase()
         return when {
-            joined.contains("kurir") || joined.contains("pengiriman") || joined.contains("antar barang") -> OrderType.COURIER
-            joined.contains("permintaan transportasi") -> OrderType.TRANSPORT
-            else -> OrderType.UNKNOWN
+            joined.contains("kurir") ||
+                joined.contains("pengiriman") ||
+                joined.contains("antar barang") ||
+                joined.contains("courier") ||
+                joined.contains("delivery") -> OrderType.COURIER
+            else -> OrderType.TRANSPORT
         }
     }
 
-    // Layar detail / lelangan: ada tombol "Terima dengan harga RpX".
-    // Mengembalikan true jika perlu dibaca ulang segera (data belum lengkap / klik belum terbukti berhasil).
+    // Layar detail / jendela lelangan order.
     private fun handleDetail(
         all: List<NodeItem>,
         texts: List<String>,
@@ -364,14 +302,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         type: OrderType,
         s: AppSettings
     ): Boolean {
-        var price = OrderParser.parsePriceRp(button.text)
-
-        // Validasi: harga di tombol harus sama dengan salah satu teks harga di layar.
         val standalonePrices = texts.filter { OrderParser.isPriceText(it) }
             .mapNotNull { OrderParser.parsePriceRp(it) }
-        if (price != null && standalonePrices.isNotEmpty() && !standalonePrices.contains(price)) {
-            price = null
-        }
+        val price = OrderParser.parsePriceRp(button.text) ?: standalonePrices.firstOrNull()
 
         val distance = texts.firstNotNullOfOrNull {
             if (OrderParser.isPickupDistanceText(it)) OrderParser.parseDistanceM(it) else null
@@ -386,7 +319,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val decision = OrderFilterEngine.shouldProcessOrder(order, s)
         val sig = signature(order)
         var reason = decision.reason
-        // Data belum terbaca lengkap -> coba lagi sebentar lagi.
         var needsRetry = decision.status == OrderStatus.UNREADABLE
 
         if (decision.status == OrderStatus.PASSED) {
@@ -396,32 +328,38 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
                     needsRetry = true
                 } else {
-                    when (clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 2)) {
-                        0 -> {
-                            val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
-                            reason = if (clickNode(offer.node)) {
-                                "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
-                            } else {
-                                "Lolos, tetapi klik gagal"
-                            }
-                            needsRetry = true
-                        }
-                        1 -> needsRetry = true
-                        else -> needsRetry = false
-                    }
-                }
-            } else if (OrderFilterEngine.isAuctionAllowed(s)) {
-                when (clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 4)) {
-                    0 -> {
-                        reason = if (clickNode(button.node)) {
-                            "Lolos, Terima diklik otomatis"
+                    val gate = clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 4)
+                    if (gate.first == 0) {
+                        val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
+                        val clicked = clickNode(offer.node, offer.bounds, forceGesture = gate.second > 1)
+                        reason = if (clicked) {
+                            "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
                         } else {
                             "Lolos, tetapi klik gagal"
                         }
                         needsRetry = true
+                    } else if (gate.first == 1) {
+                        needsRetry = true
+                    } else {
+                        needsRetry = false
                     }
-                    1 -> needsRetry = true
-                    else -> needsRetry = false
+                }
+            } else if (OrderFilterEngine.isAuctionAllowed(s)) {
+                val gate = clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 5)
+                if (gate.first == 0) {
+                    // Percobaan 1 coba ACTION_CLICK; jika layar masih bertahan, percobaan ke-2+
+                    // langsung melakukan tap layar (dispatchGesture) pada koordinat tombol.
+                    val clicked = clickNode(button.node, button.bounds, forceGesture = gate.second > 1)
+                    reason = if (clicked) {
+                        "Lolos, Terima diklik otomatis"
+                    } else {
+                        "Lolos, tetapi klik gagal"
+                    }
+                    needsRetry = true
+                } else if (gate.first == 1) {
+                    needsRetry = true
+                } else {
+                    needsRetry = false
                 }
             } else {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
@@ -433,7 +371,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     // Cari tombol harga tawaran tertinggi (di bawah "Tawarkan ongkos Anda").
     private fun findHighestOffer(all: List<NodeItem>, primary: Int?): NodeItem? {
-        val header = all.firstOrNull { it.text.contains("Tawarkan ongkos", ignoreCase = true) }
+        val header = all.firstOrNull {
+            it.text.contains("Tawarkan ongkos", ignoreCase = true) ||
+                it.text.contains("Tawarkan harga", ignoreCase = true)
+        }
         val candidates = all.filter { item ->
             val v = OrderParser.parsePriceRp(item.text)
             OrderParser.isPriceText(item.text) &&
@@ -446,8 +387,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         )
     }
 
-    // Layar daftar: tiap baris order punya teks jarak berawalan "~".
-    // Mengembalikan Pair(adaBarisOrder, perluBacaUlang).
+    // Layar daftar order.
     private fun handleList(all: List<NodeItem>, type: OrderType, s: AppSettings): Pair<Boolean, Boolean> {
         val distanceItems = all.filter { OrderParser.isPickupDistanceText(it.text) }
         if (distanceItems.isEmpty()) return Pair(false, false)
@@ -455,11 +395,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         var clickedOne = false
         var needsRetry = false
         for (d in distanceItems) {
-            if (clickedOne) break // layar sudah berpindah ke detail, hentikan proses baris lain
+            if (clickedOne) break
 
             val row = rowInfo(d.node)
-            val rowTexts = row.first
-            val rowBounds = row.second
+            val rowTexts = row.texts
+            val rowBounds = row.bounds
             val price = rowTexts.firstNotNullOfOrNull {
                 if (OrderParser.isPriceText(it)) OrderParser.parsePriceRp(it) else null
             }
@@ -468,28 +408,39 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
             val order = ScreenOrder(
                 price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "),
-                destinationText = AddressExtractor.destination(row.third)
+                destinationText = AddressExtractor.destination(row.items)
             )
             val decision = OrderFilterEngine.shouldProcessOrder(order, s)
             val sig = signature(order)
             var reason = decision.reason
 
             if (decision.status == OrderStatus.PASSED) {
-                when (clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 3)) {
-                    0 -> {
-                        if (clickNode(d.node)) {
-                            clickedOne = true
-                            reason = "Lolos, order dibuka otomatis"
+                // Jika baris daftar sudah memuat tombol "Terima" langsung dan autoAuction aktif, klik tombolnya.
+                val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
+                    findAcceptButton(row.items)
+                } else {
+                    null
+                }
+                val gate = clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 4)
+                if (gate.first == 0) {
+                    val targetNode = inlineAccept?.node ?: row.containerNode
+                    val targetBounds = inlineAccept?.bounds ?: rowBounds ?: d.bounds
+                    if (clickNode(targetNode, targetBounds, forceGesture = gate.second > 1)) {
+                        clickedOne = true
+                        needsRetry = true
+                        reason = if (inlineAccept != null) {
+                            "Lolos, Terima diklik langsung dari daftar"
                         } else {
-                            reason = "Lolos, tetapi klik gagal"
-                            needsRetry = true
+                            "Lolos, order dibuka otomatis"
                         }
+                    } else {
+                        reason = "Lolos, tetapi klik gagal"
+                        needsRetry = true
                     }
-                    1 -> needsRetry = true
-                    else -> { }
+                } else if (gate.first == 1) {
+                    needsRetry = true
                 }
             } else if (decision.status == OrderStatus.REJECTED && s.autoSkipOrder) {
-                // Tidak memenuhi kriteria sama sekali -> geser (swipe) ke KANAN agar dilewati.
                 if (rowBounds != null && canSkip("skip|" + sig)) {
                     reason = if (swipeRight(rowBounds)) {
                         decision.reason + " (order di-skip otomatis)"
@@ -503,9 +454,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(true, needsRetry)
     }
 
-    // Naik dari node jarak sampai baris order (berhenti sebelum memuat 2 jarak),
-    // sekalian kumpulkan batas (bounds) gabungan baris itu untuk keperluan swipe.
-    private fun rowInfo(start: AccessibilityNodeInfo): Triple<List<String>, Rect?, List<NodeItem>> {
+    private class RowData(
+        val texts: List<String>,
+        val bounds: Rect?,
+        val items: List<NodeItem>,
+        val containerNode: AccessibilityNodeInfo
+    )
+
+    private fun rowInfo(start: AccessibilityNodeInfo): RowData {
         var bestTexts = NodeReader.subtreeTexts(start)
         var bestNode: AccessibilityNodeInfo = start
         var cur = start.parent
@@ -518,15 +474,15 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             cur = cur.parent
             up++
         }
+        val dm = resources.displayMetrics
         val items = ArrayList<NodeItem>()
-        NodeReader.collect(bestNode, items)
-        if (items.isEmpty()) return Triple(bestTexts, null, items)
+        NodeReader.collect(bestNode, items, dm.widthPixels, dm.heightPixels)
+        if (items.isEmpty()) return RowData(bestTexts, null, items, bestNode)
         val rect = Rect(items[0].bounds)
         for (i in 1 until items.size) rect.union(items[i].bounds)
-        return Triple(bestTexts, rect, items)
+        return RowData(bestTexts, rect, items, bestNode)
     }
 
-    // Catatan di riwayat: alamat tujuan yang dipakai filter, supaya mudah diperiksa.
     private fun destinationNote(o: ScreenOrder, s: AppSettings): String {
         if (!s.addressFilter && !s.addressBlacklistFilter) return ""
         return if (o.destinationText.isBlank()) " [tujuan: tidak terbaca]"
@@ -536,22 +492,24 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun signature(o: ScreenOrder): String =
         "" + o.priceRp + "|" + o.pickupDistanceM + "|" + o.rating + "|" + o.reviews
 
-    // 0 = boleh klik sekarang, 1 = masih jeda (coba lagi nanti), 2 = batas percobaan habis.
-    // Jeda pendek + batas percobaan: klik yang tidak "kena" bisa diulang cepat, tanpa spam.
-    private fun clickGate(key: String, cooldownMs: Long, maxAttempts: Int): Int {
+    /**
+     * Mengembalikan Pair(status, attemptCount):
+     * status: 0 = boleh klik sekarang, 1 = masih jeda, 2 = batas percobaan habis.
+     */
+    private fun clickGate(key: String, cooldownMs: Long, maxAttempts: Int): Pair<Int, Int> {
         val now = SystemClock.elapsedRealtime()
         if (clickStates.size > 200) clickStates.clear()
         var st = clickStates[key]
         if (st != null && now - st.first > CLICK_WINDOW_MS) st = null
         if (st == null) {
             clickStates[key] = ClickState(now, now, 1)
-            return 0
+            return Pair(0, 1)
         }
-        if (st.count >= maxAttempts) return 2
-        if (now - st.last < cooldownMs) return 1
+        if (st.count >= maxAttempts) return Pair(2, st.count)
+        if (now - st.last < cooldownMs) return Pair(1, st.count)
         st.last = now
         st.count++
-        return 0
+        return Pair(0, st.count)
     }
 
     private fun canSkip(key: String): Boolean {
@@ -563,9 +521,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    // Swipe dari kiri ke kanan melintasi baris order, meniru gestur "lewati" manual.
-    // Titik Y diambil dari tengah baris; X dibentang hampir selebar layar supaya
-    // gestur selalu cukup panjang untuk dikenali sebagai swipe.
     private fun swipeRight(bounds: Rect): Boolean {
         if (bounds.height() <= 0) return false
         val screenW = resources.displayMetrics.widthPixels.toFloat()
@@ -600,23 +555,38 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun clickNode(node: AccessibilityNodeInfo): Boolean {
-        var cur: AccessibilityNodeInfo? = node
-        var up = 0
-        while (cur != null && up < 8) {
-            if (cur.isClickable && cur.isEnabled) {
-                if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+    /**
+     * Klik elemen menggunakan ACTION_CLICK, atau langsung tap fisik (dispatchGesture)
+     * jika forceGesture = true atau jika ACTION_CLICK tidak tersedia/gagal.
+     */
+    private fun clickNode(
+        node: AccessibilityNodeInfo,
+        fallbackBounds: Rect? = null,
+        forceGesture: Boolean = false
+    ): Boolean {
+        if (!forceGesture) {
+            var cur: AccessibilityNodeInfo? = node
+            var up = 0
+            while (cur != null && up < 8) {
+                if (cur.isClickable && cur.isEnabled) {
+                    if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+                cur = cur.parent
+                up++
             }
-            cur = cur.parent
-            up++
         }
-        // Cadangan: ketuk titik tengah elemen.
         val r = Rect()
         node.getBoundsInScreen(r)
-        if (r.width() <= 0 || r.height() <= 0) return false
+        val target = if (r.width() > 0 && r.height() > 0) r else (fallbackBounds ?: return false)
+        if (target.width() <= 0 || target.height() <= 0) return false
+
+        val dm = resources.displayMetrics
+        val cx = target.exactCenterX().coerceIn(2f, (dm.widthPixels - 2).toFloat())
+        val cy = target.exactCenterY().coerceIn(2f, (dm.heightPixels - 2).toFloat())
+
         val path = Path()
-        path.moveTo(r.exactCenterX(), r.exactCenterY())
-        val stroke = GestureDescription.StrokeDescription(path, 0, 60)
+        path.moveTo(cx, cy)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 55)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }

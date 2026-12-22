@@ -21,9 +21,5 @@ data class AppSettings(
     // Blacklist alamat: order yang alamatnya cocok salah satu kata kunci ditolak.
     val addressBlacklistFilter: Boolean = false,
     val addressBlacklist: String = "",
-    val floatingPanel: Boolean = true,
-    // Saldo & pendapatan di panel melayang (dibaca dari layar inDrive).
-    val showFinance: Boolean = true,
-    val balanceKeywords: String = "saldo,balance",
-    val earningsKeywords: String = "pendapatan,penghasilan,earnings,income"
+    val floatingPanel: Boolean = true
 )

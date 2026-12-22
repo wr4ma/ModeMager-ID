@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,8 +49,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import modeMagerID.i3arc.net.update.AppUpdateManager
-import modeMagerID.i3arc.net.update.AutoUpdateHandler
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.ui.bookkeeping.BookkeepingScreen
 import modeMagerID.i3arc.net.ui.dashboard.DashboardScreen
@@ -59,6 +56,8 @@ import modeMagerID.i3arc.net.ui.settings.SettingsScreen
 import modeMagerID.i3arc.net.ui.splash.SplashScreen
 import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
+import modeMagerID.i3arc.net.update.AppUpdateManager
+import modeMagerID.i3arc.net.update.AutoUpdateHandler
 import modeMagerID.i3arc.net.util.healAccessibility
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
@@ -71,8 +70,6 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private val healTask = Runnable {
-        // Jika service tercatat aktif tapi tidak terhubung (zombie) atau hilang dari daftar
-        // (efek force-stop MIUI), nyalakan ulang otomatis bila izin adb sudah diberikan.
         healAccessibility(applicationContext, restartIfZombie = true)
     }
 
@@ -101,7 +98,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             AppUpdateManager.checkForUpdate(applicationContext, manual = false)
         }
-        // Beri waktu 1,5 dtk agar sistem sempat menyambungkan service sebelum dicek.
         healHandler.removeCallbacks(healTask)
         healHandler.postDelayed(healTask, 1500)
     }
@@ -117,11 +113,11 @@ fun AppRoot(vm: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(900)
+            delay(350)
             showSplash = false
         }
     }
-    Crossfade(targetState = showSplash, animationSpec = tween(250), label = "splash") { splash ->
+    Crossfade(targetState = showSplash, animationSpec = tween(160), label = "splash") { splash ->
         if (splash) SplashScreen() else MainApp(vm)
     }
 }
@@ -153,7 +149,7 @@ fun MainApp(vm: MainViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     tabs.forEachIndexed { index, item ->
                         NavItem(
@@ -169,7 +165,7 @@ fun MainApp(vm: MainViewModel) {
     ) { innerPadding ->
         Crossfade(
             targetState = tab,
-            animationSpec = tween(160),
+            animationSpec = tween(110),
             label = "tabs",
             modifier = Modifier
                 .fillMaxSize()
@@ -187,17 +183,15 @@ fun MainApp(vm: MainViewModel) {
 @Composable
 private fun NavItem(item: TabItem, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = ModeTheme.colors
-    val bg by animateColorAsState(
-        if (selected) c.accent.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "navBg"
-    )
-    val fg by animateColorAsState(if (selected) c.accent else c.textSecondary, tween(180), label = "navFg")
+    val bg = if (selected) c.accent.copy(alpha = 0.16f) else Color.Transparent
+    val fg = if (selected) c.accent else c.textSecondary
     val source = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(item.icon, contentDescription = item.label, tint = fg)

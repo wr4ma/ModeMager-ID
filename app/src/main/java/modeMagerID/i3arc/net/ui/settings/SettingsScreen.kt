@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -32,9 +31,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
-import modeMagerID.i3arc.net.ui.components.KeywordField
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
@@ -44,6 +43,7 @@ import modeMagerID.i3arc.net.ui.components.StatusLine
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
+import modeMagerID.i3arc.net.update.AppUpdateManager
 import modeMagerID.i3arc.net.util.adbGrantCommand
 import modeMagerID.i3arc.net.util.canDrawOverlay
 import modeMagerID.i3arc.net.util.hasSecureSettingsPermission
@@ -57,12 +57,11 @@ import modeMagerID.i3arc.net.util.openMiuiBatteryConfig
 import modeMagerID.i3arc.net.util.openMiuiPermissionEditor
 import modeMagerID.i3arc.net.util.openOverlaySettings
 import modeMagerID.i3arc.net.util.requestIgnoreBatteryOptimizations
-import modeMagerID.i3arc.net.update.AppUpdateManager
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
 private const val APP_DEVELOPER = "wr4ma"
-private const val APP_VERSION = "1.3.1"
+private const val APP_VERSION = "1.3.20"
 private const val APP_DESCRIPTION =
     "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 
@@ -86,20 +85,20 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Pengaturan",
             color = c.accent,
-            fontSize = 26.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
 
         // Tema
         AppCard {
             SectionTitle("Tema")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             val modes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
             SegmentedControl(
                 options = listOf("Dark", "Light", "System"),
@@ -113,79 +112,41 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             SectionTitle("Panel melayang")
             ToggleRow(
                 title = "Tampilkan panel melayang",
-                subtitle = "Status dan fitur aktif di atas inDrive (perlu izin Overlay)",
+                subtitle = "Kontrol cepat START/STOP & filter aktif di atas inDrive",
                 checked = s.floatingPanel,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
                     if (on) FloatingPanel.show(context) else FloatingPanel.hide(context)
                 }
             )
-            LineDivider()
-            ToggleRow(
-                title = "Saldo dan pendapatan",
-                subtitle = "Tampilkan di panel (dibaca dari layar inDrive saat layarnya terbuka)",
-                checked = s.showFinance,
-                onChange = { on -> vm.updateSettings { st -> st.copy(showFinance = on) } }
-            )
-            Spacer(Modifier.height(8.dp))
-            KeywordField(
-                label = "Kata label saldo (pisahkan koma)",
-                initial = s.balanceKeywords,
-                enabled = s.showFinance,
-                modifier = Modifier.fillMaxWidth(),
-                onTextChange = { t -> vm.updateSettings { st -> st.copy(balanceKeywords = t) } }
-            )
-            Spacer(Modifier.height(8.dp))
-            KeywordField(
-                label = "Kata label pendapatan (pisahkan koma)",
-                initial = s.earningsKeywords,
-                enabled = s.showFinance,
-                modifier = Modifier.fillMaxWidth(),
-                onTextChange = { t -> vm.updateSettings { st -> st.copy(earningsKeywords = t) } }
-            )
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton(
-                text = "Hapus saldo & pendapatan tersimpan",
-                onClick = {
-                    vm.clearFinance()
-                    Toast.makeText(context, "Dihapus. Buka tab Performa di inDrive untuk membaca ulang", Toast.LENGTH_LONG).show()
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Jika angka tidak terbaca, buka Node Inspector di Home pada layar inDrive yang menampilkan saldo/pendapatan, lihat tulisan labelnya, lalu masukkan di sini.",
-                color = c.textSecondary,
-                fontSize = 12.sp
-            )
         }
 
         // Izin
         AppCard {
             SectionTitle("Izin")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             StatusLine("Accessibility Service", accessibilityOn, "Aktif", "Belum aktif")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             SecondaryButton(
                 text = "Buka pengaturan Aksesibilitas",
                 onClick = { openAccessibilitySettings(context) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             LineDivider()
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             StatusLine("Tampil di atas aplikasi lain", overlayOn, "Diizinkan", "Belum diizinkan")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             SecondaryButton(
                 text = "Buka pengaturan Overlay",
                 onClick = { openOverlaySettings(context) },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             LineDivider()
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             StatusLine("Bebas optimasi baterai", batteryOk, "Aktif", "Belum aktif")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             SecondaryButton(
                 text = "Minta pengecualian baterai",
                 onClick = { requestIgnoreBatteryOptimizations(context) },
@@ -196,14 +157,14 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         // Anti-mati
         AppCard {
             SectionTitle(if (miui) "Anti-mati (Xiaomi / MIUI / HyperOS)" else "Anti-mati")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "Saat aplikasi di-swipe dari Recent Apps, MIUI melakukan force-stop dan Android otomatis mematikan Accessibility Service. " +
                     "Agar tidak perlu install ulang, lakukan langkah berikut:",
                 color = c.textSecondary,
                 fontSize = 12.sp
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             if (miui) {
                 Step("1", "Autostart: aktifkan untuk ModeMager")
@@ -212,32 +173,32 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     onClick = { openMiuiAutostart(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
-                Step("2", "Hemat baterai: pilih \"Tanpa batasan\"")
+                Spacer(Modifier.height(8.dp))
+                Step("2", "Hemat baterai: pilih "Tanpa batasan"")
                 SecondaryButton(
                     text = "Buka Hemat Baterai",
                     onClick = { openMiuiBatteryConfig(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
-                Step("3", "Izin lain: \"Tampilkan di layar kunci\" dan \"Tampilkan pop-up saat di latar belakang\"")
+                Spacer(Modifier.height(8.dp))
+                Step("3", "Izin lain: "Tampilkan di layar kunci" dan "Tampilkan pop-up saat di latar belakang"")
                 SecondaryButton(
                     text = "Buka Izin Aplikasi",
                     onClick = { openMiuiPermissionEditor(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(10.dp))
-                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar \"Clear all\" tidak mematikannya")
-                Spacer(Modifier.height(10.dp))
-                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > \"Izinkan pengaturan terbatas\"")
+                Spacer(Modifier.height(8.dp))
+                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar "Clear all" tidak mematikannya")
+                Spacer(Modifier.height(8.dp))
+                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > "Izinkan pengaturan terbatas"")
                 SecondaryButton(
                     text = "Buka Info Aplikasi",
                     onClick = { openAppDetails(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 LineDivider()
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
             }
 
             StatusLine("Auto-pulihkan service", secureOk, "Siap", "Belum diaktifkan")
@@ -275,11 +236,11 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         // Privasi
         AppCard {
             SectionTitle("Privasi")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "Accessibility Service dipakai hanya untuk membaca teks di layar inDrive (harga, jarak, rating) agar bisa disaring. Overlay dipakai untuk panel melayang. Semua data tersimpan di perangkat ini. Tidak ada data yang dikirim ke server, tidak ada akun yang disimpan, dan inDrive tidak dimodifikasi.",
                 color = c.textSecondary,
-                fontSize = 13.sp
+                fontSize = 12.sp
             )
         }
 
@@ -297,7 +258,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         // About
         AppCard {
             SectionTitle("Tentang aplikasi")
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             InfoLine("Nama", APP_NAME)
             InfoLine("Developer", APP_DEVELOPER)
             val installedVer = remember {
@@ -309,7 +270,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
             InfoLine("Versi", installedVer)
             InfoLine("Status update", updateState.statusText)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             if (updateState.hasUpdate) {
                 PrimaryButton(
                     text = "Update ke v${updateState.latestVersion}",
@@ -328,10 +289,10 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(text = APP_DESCRIPTION, color = c.textSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(text = APP_DESCRIPTION, color = c.textSecondary, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
 
     if (confirmReset) {
@@ -385,9 +346,9 @@ private fun InfoLine(label: String, value: String) {
         Text(
             text = label,
             color = c.textSecondary,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f)
         )
-        Text(text = value, color = c.textPrimary, fontSize = 14.sp)
+        Text(text = value, color = c.textPrimary, fontSize = 13.sp)
     }
 }

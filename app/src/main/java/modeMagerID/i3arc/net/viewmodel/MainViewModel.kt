@@ -17,19 +17,11 @@ class MainViewModel : ViewModel() {
     val monitoring: Boolean
         get() = AppRepository.monitoring
 
-    fun clearFinance() = AppRepository.clearFinance()
-
-    val financeDebug: String
-        get() = AppRepository.financeDebug
-
     val serviceConnected: Boolean
         get() = AppRepository.serviceConnected
 
     val orders: List<Order>
         get() = AppRepository.orders
-
-    val lastDump: String
-        get() = AppRepository.lastDump
 
     var resumeTick by mutableIntStateOf(0)
         private set

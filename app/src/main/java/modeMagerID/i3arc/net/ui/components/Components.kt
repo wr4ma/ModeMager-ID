@@ -1,13 +1,10 @@
 package modeMagerID.i3arc.net.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -60,26 +57,26 @@ fun formatRupiah(value: Int): String = "Rp" + groupThousands(value)
 
 fun formatMeters(value: Int): String = groupThousands(value) + " m"
 
-private val OnAccent = Color(0xFF101210)
+private val OnAccent = Color(0xFF0E1210)
 
-/** Kartu flat: tanpa shadow/blur/gradien supaya scroll tetap mulus di HP kelas menengah. */
+/** Kartu flat ringan tanpa shadow/blur/gradien untuk scrolling 60fps yang mulus. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 16.dp,
+    padding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = ModeTheme.colors
-    val shape = RoundedCornerShape(20.dp)
-    Box(
+    val shape = RoundedCornerShape(18.dp)
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(c.surface)
             .border(1.dp, c.border, shape)
-    ) {
-        Column(modifier = Modifier.padding(padding), content = content)
-    }
+            .padding(padding),
+        content = content
+    )
 }
 
 @Composable
@@ -88,7 +85,7 @@ fun SectionTitle(text: String) {
     Text(
         text = text,
         color = c.textPrimary,
-        fontSize = 16.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold
     )
 }
@@ -116,34 +113,35 @@ fun StatusDot(color: Color) {
 @Composable
 fun StatusPill(text: String, color: Color) {
     val c = ModeTheme.colors
-    val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
-            .clip(shape)
+            .clip(RoundedCornerShape(50))
             .background(c.surface2)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .border(1.dp, c.border, RoundedCornerShape(50))
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(color)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(text = text, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
-/** Chip status kecil (titik + label) untuk ringkasan di Dashboard. */
 @Composable
-fun StatusChip(label: String, ok: Boolean, modifier: Modifier = Modifier) {
+fun StatusChip(label: String, ok: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val c = ModeTheme.colors
-    val dot by animateColorAsState(if (ok) c.success else c.error, tween(200), label = "chipDot")
+    val dot = if (ok) c.success else c.error
+    val mod = modifier
+        .clip(RoundedCornerShape(12.dp))
+        .background(c.surface2)
+        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .padding(horizontal = 10.dp, vertical = 8.dp)
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface2)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier = mod,
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(dot)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(text = label, color = c.textPrimary, fontSize = 12.sp, maxLines = 1)
     }
 }
@@ -158,15 +156,16 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
         Text(
             text = label,
             color = c.textSecondary,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f)
         )
         StatusDot(if (ok) c.success else c.error)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             text = if (ok) okText else offText,
             color = c.textPrimary,
-            fontSize = 14.sp
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -176,17 +175,33 @@ fun ToggleRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
-    onChange: (Boolean) -> Unit
+    onChange: (Boolean) -> Unit,
+    badge: String? = null
 ) {
     val c = ModeTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = title, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                if (!badge.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = badge,
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
             if (subtitle != null) {
                 Text(text = subtitle, color = c.textSecondary, fontSize = 12.sp)
             }
@@ -207,7 +222,6 @@ fun ToggleRow(
     }
 }
 
-/** Kontrol segmen bergaya modern (untuk tema & filter riwayat). */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -219,25 +233,28 @@ fun SegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(c.surface2)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEachIndexed { i, label ->
             val sel = i == selected
-            val bg by animateColorAsState(if (sel) c.accent else Color.Transparent, tween(180), label = "segBg")
-            val fg by animateColorAsState(if (sel) OnAccent else c.textSecondary, tween(180), label = "segFg")
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bg)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (sel) c.accent else Color.Transparent)
                     .clickable { onSelect(i) }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = label,
+                    color = if (sel) OnAccent else c.textSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
@@ -273,6 +290,13 @@ fun NumberField(
     onTextChange: (String) -> Unit
 ) {
     var text by remember { mutableStateOf(initial) }
+    LaunchedEffect(initial) {
+        if (text != initial && initial.isNotEmpty()) {
+            val curNum = text.replace(',', '.').toDoubleOrNull()
+            val initNum = initial.replace(',', '.').toDoubleOrNull()
+            if (curNum != initNum) text = initial
+        }
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
@@ -291,7 +315,7 @@ fun NumberField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = fieldColors(),
         modifier = modifier
     )
@@ -306,6 +330,9 @@ fun KeywordField(
     onTextChange: (String) -> Unit
 ) {
     var text by remember { mutableStateOf(initial) }
+    LaunchedEffect(initial) {
+        if (text != initial) text = initial
+    }
     OutlinedTextField(
         value = text,
         onValueChange = { raw ->
@@ -316,7 +343,7 @@ fun KeywordField(
         label = { Text(label) },
         enabled = enabled,
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = fieldColors(),
         modifier = modifier
     )
@@ -333,7 +360,7 @@ fun PriceRangeInput(
     val c = ModeTheme.colors
     val invalid = minPrice > maxPrice
     Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NumberField(
                 label = "Minimum (Rp)",
                 initial = minPrice.toString(),
@@ -362,7 +389,7 @@ fun PriceRangeInput(
             )
         } else {
             Text(
-                text = formatRupiah(minPrice) + " sampai " + formatRupiah(maxPrice) + " (batas termasuk)",
+                text = formatRupiah(minPrice) + " – " + formatRupiah(maxPrice),
                 color = c.textSecondary,
                 fontSize = 12.sp
             )
@@ -380,19 +407,12 @@ fun PrimaryButton(
     contentColor: Color? = null
 ) {
     val c = ModeTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(90), label = "btnScale")
-    val bg by animateColorAsState(containerColor ?: c.accent, tween(220), label = "btnBg")
+    val bg by animateColorAsState(containerColor ?: c.accent, tween(150), label = "btnBg")
     Button(
         onClick = onClick,
         enabled = enabled,
-        interactionSource = source,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
             contentColor = contentColor ?: OnAccent,
@@ -400,7 +420,7 @@ fun PrimaryButton(
             disabledContentColor = c.textSecondary
         )
     ) {
-        Text(text = text, fontWeight = FontWeight.Bold)
+        Text(text = text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 
@@ -412,18 +432,11 @@ fun SecondaryButton(
     enabled: Boolean = true
 ) {
     val c = ModeTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(90), label = "btn2Scale")
     Button(
         onClick = onClick,
         enabled = enabled,
-        interactionSource = source,
-        modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = c.surface2,
             contentColor = c.textPrimary,
@@ -431,6 +444,6 @@ fun SecondaryButton(
             disabledContentColor = c.textSecondary
         )
     ) {
-        Text(text = text, fontWeight = FontWeight.Medium)
+        Text(text = text, fontWeight = FontWeight.Medium, fontSize = 14.sp)
     }
 }

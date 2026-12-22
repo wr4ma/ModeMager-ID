@@ -22,25 +22,6 @@ object AppRepository {
     var serviceConnected by mutableStateOf(false)
         private set
 
-    /** Ringkasan hasil pembacaan saldo/pendapatan terakhir (untuk diagnosa di Node Inspector). */
-    var financeDebug by mutableStateOf("Belum ada pembacaan")
-        private set
-
-    /** Hapus saldo & pendapatan tersimpan (cache), lalu tunggu pembacaan baru dari layar. */
-    fun clearFinance() {
-        finance = FinanceSnapshot()
-        financeDebug = "Cache dihapus, menunggu pembacaan baru"
-        appContext?.let { SettingsStore.saveFinance(it, finance) }
-    }
-
-    fun updateFinanceDebug(text: String) {
-        financeDebug = text
-    }
-
-    /** Saldo & pendapatan terakhir yang terbaca dari layar inDrive. */
-    var finance by mutableStateOf(FinanceSnapshot())
-        private set
-
     var orders by mutableStateOf<List<Order>>(emptyList())
         private set
 
@@ -55,9 +36,7 @@ object AppRepository {
         val app = context.applicationContext
         appContext = app
         settings = SettingsStore.load(app)
-        // Pulihkan status START setelah proses aplikasi dimatikan/dimulai ulang.
         monitoring = SettingsStore.loadMonitoring(app)
-        finance = SettingsStore.loadFinance(app)
         AppUpdateManager.startBackgroundChecker(app)
         initialized = true
     }
@@ -79,23 +58,6 @@ object AppRepository {
 
     fun updateServiceConnected(connected: Boolean) {
         serviceConnected = connected
-    }
-
-    /** Perbarui hanya bagian yang terbaca; tidak menyentuh state jika nilainya sama. */
-    fun updateFinance(balance: FinanceReading?, earnings: FinanceReading?) {
-        if (balance == null && earnings == null) return
-        val cur = finance
-        val next = cur.copy(
-            balance = balance?.amount ?: cur.balance,
-            balanceLabel = balance?.label ?: cur.balanceLabel,
-            earnings = earnings?.amount ?: cur.earnings,
-            earningsLabel = earnings?.label ?: cur.earningsLabel
-        )
-        val now = System.currentTimeMillis()
-        // Nilai sama: cukup segarkan cap waktu sesekali agar tidak menulis terus-menerus.
-        if (next == cur && now - cur.updatedAt < 30_000L) return
-        finance = next.copy(updatedAt = now)
-        appContext?.let { SettingsStore.saveFinance(it, finance) }
     }
 
     fun addOrder(order: Order) {

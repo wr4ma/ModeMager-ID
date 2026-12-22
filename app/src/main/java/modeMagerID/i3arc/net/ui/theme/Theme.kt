@@ -22,12 +22,7 @@ data class ModeColors(
     val textSecondary: Color,
     val border: Color,
     val error: Color,
-    val success: Color,
-    // Liquid Glass
-    val glassSurface: Color,
-    val glassSurfaceAlt: Color,
-    val glassBorder: Color,
-    val glassHighlight: Color
+    val success: Color
 )
 
 val DarkModeColors = ModeColors(
@@ -39,11 +34,7 @@ val DarkModeColors = ModeColors(
     textSecondary = DarkTextSecondary,
     border = DarkBorder,
     error = DarkError,
-    success = DarkSuccess,
-    glassSurface = DarkGlassSurface,
-    glassSurfaceAlt = DarkGlassSurfaceAlt,
-    glassBorder = DarkGlassBorder,
-    glassHighlight = DarkGlassHighlight
+    success = DarkSuccess
 )
 
 val LightModeColors = ModeColors(
@@ -55,11 +46,7 @@ val LightModeColors = ModeColors(
     textSecondary = LightTextSecondary,
     border = LightBorder,
     error = LightError,
-    success = LightSuccess,
-    glassSurface = LightGlassSurface,
-    glassSurfaceAlt = LightGlassSurfaceAlt,
-    glassBorder = LightGlassBorder,
-    glassHighlight = LightGlassHighlight
+    success = LightSuccess
 )
 
 val LocalModeColors = staticCompositionLocalOf { DarkModeColors }
@@ -85,7 +72,7 @@ fun ModeMagerTheme(
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.accent,
-            onPrimary = Color(0xFF101210),
+            onPrimary = Color(0xFF0E1210),
             background = c.background,
             onBackground = c.textPrimary,
             surface = c.surface,

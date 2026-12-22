@@ -10,8 +10,8 @@ data class NodeItem(val node: AccessibilityNodeInfo, val text: String, val bound
 
 object NodeReader {
 
-    private const val MAX_ITEMS = 400
-    private const val MAX_DEPTH = 40
+    private const val MAX_ITEMS = 450
+    private const val MAX_DEPTH = 45
 
     fun textOf(node: AccessibilityNodeInfo): String {
         val t = node.text?.toString()
@@ -21,46 +21,51 @@ object NodeReader {
         return ""
     }
 
-    /** Kumpulkan semua node bertulisan yang terlihat di layar. */
-    fun collect(node: AccessibilityNodeInfo, out: MutableList<NodeItem>, depth: Int = 0) {
+    /**
+     * Kumpulkan semua node bertulisan yang berada di area layar.
+     * Tidak memangkas cabang berdasarkan isVisibleToUser karena jendela modal/popup inDrive
+     * sering melaporkan isVisibleToUser = false saat muncul.
+     */
+    fun collect(
+        node: AccessibilityNodeInfo,
+        out: MutableList<NodeItem>,
+        screenW: Int = Int.MAX_VALUE,
+        screenH: Int = Int.MAX_VALUE,
+        depth: Int = 0
+    ) {
         if (out.size >= MAX_ITEMS || depth > MAX_DEPTH) return
-        if (!node.isVisibleToUser) return
+        val r = Rect()
+        node.getBoundsInScreen(r)
+        val hasBox = r.width() > 0 && r.height() > 0
+        if (hasBox && screenW != Int.MAX_VALUE && screenH != Int.MAX_VALUE) {
+            if (r.right <= 0 || r.left >= screenW || r.bottom <= 0 || r.top >= screenH) return
+        }
         val t = textOf(node)
-        if (t.isNotEmpty()) {
-            val r = Rect()
-            node.getBoundsInScreen(r)
+        if (t.isNotEmpty() && (hasBox || node.isVisibleToUser)) {
             out.add(NodeItem(node, t, r))
         }
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
-            collect(c, out, depth + 1)
+            collect(c, out, screenW, screenH, depth + 1)
         }
     }
 
-    /**
-     * Seperti [collect], tetapi tidak memangkas cabang berdasarkan isVisibleToUser (beberapa layar
-     * inDrive melaporkannya tidak konsisten). Node dianggap tampil jika kotaknya berada di layar.
-     */
-    fun collectOnScreen(
-        node: AccessibilityNodeInfo,
-        out: MutableList<NodeItem>,
-        screenW: Int,
-        screenH: Int,
-        depth: Int = 0,
-        maxItems: Int = 300
-    ) {
-        if (out.size >= maxItems || depth > MAX_DEPTH) return
-        val r = Rect()
-        node.getBoundsInScreen(r)
-        val hasBox = r.width() > 0 && r.height() > 0
-        // Cabang yang seluruhnya di luar layar dilewati (hemat: tidak memanggil getChild).
-        if (hasBox && (r.right <= 0 || r.left >= screenW || r.bottom <= 0 || r.top >= screenH)) return
-        val t = textOf(node)
-        if (t.isNotEmpty() && hasBox) out.add(NodeItem(node, t, r))
-        for (i in 0 until node.childCount) {
-            val c = node.getChild(i) ?: continue
-            collectOnScreen(c, out, screenW, screenH, depth + 1, maxItems)
+    /** Gabungkan seluruh teks di dalam satu subtree (misal tombol yang terdiri dari beberapa TextView). */
+    fun combinedSubtreeText(node: AccessibilityNodeInfo, maxDepth: Int = 6): String {
+        val parts = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo, d: Int) {
+            if (d > maxDepth || parts.size >= 12) return
+            val t = textOf(n)
+            if (t.isNotEmpty() && (parts.isEmpty() || parts.last() != t)) {
+                parts.add(t)
+            }
+            for (i in 0 until n.childCount) {
+                val c = n.getChild(i) ?: continue
+                walk(c, d + 1)
+            }
         }
+        walk(node, 0)
+        return parts.joinToString(" ").trim()
     }
 
     /** Semua teks dalam subtree sebuah node. */

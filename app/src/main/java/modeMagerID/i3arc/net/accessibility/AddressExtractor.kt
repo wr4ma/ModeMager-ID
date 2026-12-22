@@ -10,9 +10,8 @@ package modeMagerID.i3arc.net.accessibility
 object AddressExtractor {
 
     private val uiPhrases = listOf(
-        "terima dengan harga", "tawarkan", "permintaan", "lihat ", "kurir", "pengiriman",
-        "transportasi", "menit", "tawar", "batal", "tolak", "lewati", "saldo", "pendapatan",
-        "isi ulang", "bonus", "rating"
+        "terima", "accept", "tawarkan", "permintaan", "lihat ", "kurir", "pengiriman",
+        "transportasi", "menit", "tawar", "batal", "tolak", "lewati", "bonus", "rating"
     )
 
     fun isAddressLike(text: String): Boolean {
@@ -27,7 +26,6 @@ object AddressExtractor {
 
     /** @param belowTop jika diisi, hanya node yang berada di ATAS garis ini (mis. di atas tombol Terima). */
     fun destination(items: List<NodeItem>, belowTop: Int? = null): String {
-        // Nama penumpang biasanya sebaris dengan rating (mis. "4.42 (66)"): jangan dianggap alamat.
         val ratingRows = items.filter { OrderParser.parseRating(it.text) != null }.map { it.bounds }
         val candidates = items.filter { item ->
             isAddressLike(item.text) &&
