@@ -95,11 +95,9 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val secureOk = remember(tick) { hasSecureSettingsPermission(context) }
     val miui = remember { isMiui() }
     var confirmReset by remember { mutableStateOf(false) }
-    var confirmLogout by remember { mutableStateOf(false) }
     var debugTab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val updateState by AppUpdateManager.state.collectAsState()
-    val session = AuthManager.session
     val isLord = AuthManager.isLord
 
     val installedVer = remember {
@@ -125,47 +123,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp
         )
-
-        if (session != null) {
-            AppCard(padding = 12.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle("Akun Aktif")
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "User: ${session.user}",
-                            color = c.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
-                        val expLabel = if (session.expireDate.isBlank()) "Lifetime" else session.expireDate
-                        Text(
-                            text = "Masa aktif: $expLabel",
-                            color = c.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.error.copy(alpha = 0.14f))
-                            .border(1.dp, c.error.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                            .clickable { confirmLogout = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "KELUAR",
-                            color = c.error,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
 
         AppCard(padding = 12.dp) {
             SectionTitle("Tampilan")
@@ -408,30 +365,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
-
-    if (confirmLogout) {
-        AlertDialog(
-            onDismissRequest = { confirmLogout = false },
-            containerColor = c.surface,
-            titleContentColor = c.textPrimary,
-            textContentColor = c.textSecondary,
-            title = { Text("Keluar akun?", fontFamily = FontFamily.Monospace) },
-            text = { Text("Monitoring otomatis akan dihentikan hingga Anda login kembali.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLogout = false
-                    AuthManager.logout(context)
-                }) {
-                    Text("KELUAR", color = c.error, fontFamily = FontFamily.Monospace)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) {
-                    Text("BATAL", color = c.textPrimary, fontFamily = FontFamily.Monospace)
-                }
-            }
         )
     }
 

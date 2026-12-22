@@ -23,6 +23,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +54,7 @@ import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SegmentedControl
 import modeMagerID.i3arc.net.ui.components.fieldColors
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
+import modeMagerID.i3arc.net.update.AppUpdateManager
 
 @Composable
 fun LoginScreen(onSuccess: () -> Unit) {
@@ -60,6 +63,7 @@ fun LoginScreen(onSuccess: () -> Unit) {
     val focusManager = LocalFocusManager.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val updateState by AppUpdateManager.state.collectAsState()
 
     var modeTab by remember { mutableIntStateOf(0) }
     var username by remember { mutableStateOf("") }
@@ -71,6 +75,17 @@ fun LoginScreen(onSuccess: () -> Unit) {
     var copiedDevice by remember { mutableStateOf(false) }
 
     val deviceId = remember { AuthManager.getDeviceId(context) }
+    val installedVer = remember { AuthManager.getAppVersion(context) }
+
+    LaunchedEffect(AuthManager.sessionWarning) {
+        if (!AuthManager.sessionWarning.isNullOrBlank()) {
+            errorMsg = AuthManager.sessionWarning
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AppUpdateManager.checkForUpdate(context, manual = false)
+    }
 
     fun submit() {
         if (isLoading) return
@@ -128,12 +143,41 @@ fun LoginScreen(onSuccess: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "INDRIVE_TERM // ACCESS GATE",
+                    text = "INDRIVE_TERM // v$installedVer",
                     color = c.textSecondary,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 0.8.sp
                 )
+            }
+
+            if (updateState.hasUpdate) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(c.accent.copy(alpha = 0.14f))
+                        .border(1.dp, c.accent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                        .clickable { AppUpdateManager.openDialog() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "UPDATE TERSEDIA: v${updateState.latestVersion}",
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "[UPDATE]",
+                        color = c.cyan,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             AppCard(padding = 16.dp) {
@@ -309,6 +353,32 @@ fun LoginScreen(onSuccess: () -> Unit) {
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (updateState.isChecking) "Mengecek versi..." else updateState.statusText,
+                    color = c.textSecondary,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "[CEK UPDATE]",
+                    color = c.cyan,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        scope.launch {
+                            AppUpdateManager.checkForUpdate(context, manual = true)
+                        }
+                    }
                 )
             }
 

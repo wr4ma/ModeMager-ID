@@ -8,7 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.service.FloatingPanel
@@ -57,7 +61,12 @@ object AuthManager {
         if (appContext != null) return
         val app = context.applicationContext
         appContext = app
-        session = loadSavedSession(app)
+        val loaded = loadSavedSession(app)
+        if (loaded != null && isLocallyExpired(loaded.expireDate)) {
+            logout(app, reason = "Masa aktif akun sudah habis.")
+            return
+        }
+        session = loaded
         enforceRoleRestrictions()
     }
 
@@ -66,6 +75,66 @@ object AuthManager {
 
     val isLord: Boolean
         get() = session?.isLord == true
+
+    fun parseExpiryMillis(expireDate: String): Long? {
+        val clean = expireDate.trim()
+        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true)) return null
+        val tz = TimeZone.getTimeZone("Asia/Jakarta")
+        val patterns = listOf(
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "yyyy-MM-dd"
+        )
+        for (p in patterns) {
+            try {
+                val sdf = SimpleDateFormat(p, Locale.US).apply {
+                    timeZone = tz
+                    isLenient = false
+                }
+                val parsed = sdf.parse(clean) ?: continue
+                return if (p == "yyyy-MM-dd") {
+                    parsed.time + (24L * 60L * 60L * 1000L) - 1000L
+                } else {
+                    parsed.time
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    fun isLocallyExpired(expireDate: String): Boolean {
+        val expMs = parseExpiryMillis(expireDate) ?: return false
+        return System.currentTimeMillis() > expMs
+    }
+
+    fun checkLocalExpiry(context: Context): Boolean {
+        val s = session ?: return true
+        if (isLocallyExpired(s.expireDate)) {
+            logout(context, reason = "Masa aktif akun sudah habis.")
+            return true
+        }
+        return false
+    }
+
+    fun formatRemainingTime(expireDate: String, nowMs: Long = System.currentTimeMillis()): String {
+        val clean = expireDate.trim()
+        if (clean.isEmpty() || clean.equals("LIFETIME", ignoreCase = true)) {
+            return "Lifetime"
+        }
+        val expMs = parseExpiryMillis(clean) ?: return clean
+        val diff = expMs - nowMs
+        if (diff <= 0L) return "Expired"
+        val totalMinutes = diff / 60_000L
+        val days = totalMinutes / (60L * 24L)
+        val hours = (totalMinutes % (60L * 24L)) / 60L
+        val mins = totalMinutes % 60L
+        return when {
+            days > 0L -> "Sisa ${days}h ${hours}j"
+            hours > 0L -> "Sisa ${hours}j ${mins}m"
+            else -> "Sisa ${maxOf(1L, mins)}m"
+        }
+    }
 
     @SuppressLint("HardwareIds")
     fun getDeviceId(context: Context): String {
@@ -111,8 +180,22 @@ object AuthManager {
         return authenticate(context, action = "login", mode = "trial", user = code, password = code)
     }
 
+    suspend fun startSessionWatcher(context: Context) {
+        val app = context.applicationContext
+        while (true) {
+            if (session != null) {
+                if (!checkLocalExpiry(app)) {
+                    verifySavedSession(app, force = false)
+                }
+            }
+            delay(15_000L)
+        }
+    }
+
     suspend fun verifySavedSession(context: Context, force: Boolean = false) {
         val current = session ?: return
+        if (checkLocalExpiry(context)) return
+
         val now = System.currentTimeMillis()
         if (!force && now - lastBgCheckAt < 25_000L) return
         if (isCheckingSession) return
@@ -137,6 +220,10 @@ object AuthManager {
                 val role = res.optString("role", current.role).ifBlank { current.role }
                 val resolvedUser = res.optString("user", current.user).ifBlank { current.user }
                 val expire = res.optString("expire_date", current.expireDate)
+                if (isLocallyExpired(expire)) {
+                    logout(context, reason = "Masa aktif akun sudah habis.")
+                    return
+                }
                 val allowDebug = res.optBoolean("allow_debug", role.equals("Lord", ignoreCase = true))
                 val updated = current.copy(
                     user = resolvedUser,
@@ -182,6 +269,9 @@ object AuthManager {
         val resolvedUser = json.optString("user", user).ifBlank { user }
         val role = json.optString("role", if (mode == "trial") "Trial" else "User")
         val expire = json.optString("expire_date", "")
+        if (isLocallyExpired(expire)) {
+            return AuthResult(false, "Masa aktif akun sudah habis.", "EXPIRED")
+        }
         val allowDebug = json.optBoolean("allow_debug", role.equals("Lord", ignoreCase = true))
 
         val newSession = AuthSession(

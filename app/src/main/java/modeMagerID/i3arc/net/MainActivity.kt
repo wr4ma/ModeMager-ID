@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,8 +91,10 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             ModeMagerTheme(themeMode = vm.settings.themeMode) {
-                AppRoot(vm)
-                AutoUpdateHandler()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AppRoot(vm)
+                    AutoUpdateHandler()
+                }
             }
         }
     }
@@ -119,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
+    val context = LocalContext.current
     var showSplash by rememberSaveable { mutableStateOf(true) }
     val authorized = AuthManager.isAuthorized
 
@@ -126,6 +130,12 @@ fun AppRoot(vm: MainViewModel) {
         if (showSplash) {
             delay(1250)
             showSplash = false
+        }
+    }
+
+    LaunchedEffect(authorized) {
+        if (authorized) {
+            AuthManager.startSessionWatcher(context)
         }
     }
 
