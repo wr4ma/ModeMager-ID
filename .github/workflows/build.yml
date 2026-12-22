@@ -3,33 +3,67 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Ekstrak update.zip jika ada
         run: |
           if [ -f update.zip ]; then
-            unzip -o update.zip
+            unzip -o update.zip -x ".github/*"
             rm update.zip
             git config user.name "github-actions"
             git config user.email "github-actions@users.noreply.github.com"
             git add -A
-            git commit -m "Update dari update.zip" || true
+            git commit -m "Update dari update.zip [skip ci]" || true
             git push
           fi
+
+      - name: Naikkan versi di released/Ver.wr
+        id: version
+        run: |
+          mkdir -p released
+          CURRENT_VER=$(cat released/Ver.wr 2>/dev/null | tr -d '[:space:]')
+          if ! [[ "$CURRENT_VER" =~ ^[0-9]+$ ]]; then
+            CURRENT_VER=16
+          fi
+          NEXT_VER=$((CURRENT_VER + 1))
+          echo -n "$NEXT_VER" > released/Ver.wr
+          echo "next_ver=$NEXT_VER" >> $GITHUB_OUTPUT
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - run: gradle assembleDebug --no-daemon
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Simpan APK ke folder released dan push
+        run: |
+          mkdir -p released
+          APK_FILE=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK_FILE" released/ModeMager-ID.apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add released/Ver.wr released/ModeMager-ID.apk
+          git commit -m "Release APK v${{ steps.version.outputs.next_ver }} [skip ci]" || true
+          git pull --rebase origin main || true
+          git push
+
       - uses: actions/upload-artifact@v4
         with:
           name: ModeMager-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: released/ModeMager-ID.apk
