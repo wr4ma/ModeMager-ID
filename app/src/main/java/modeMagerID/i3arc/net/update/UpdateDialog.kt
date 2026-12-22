@@ -11,7 +11,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 
@@ -30,13 +28,6 @@ fun AutoUpdateHandler() {
     val scope = rememberCoroutineScope()
     val uiState by AppUpdateManager.state.collectAsState()
     val c = ModeTheme.colors
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            AppUpdateManager.checkForUpdate(context)
-            delay(15_000L)
-        }
-    }
 
     if (uiState.showDialog) {
         AlertDialog(

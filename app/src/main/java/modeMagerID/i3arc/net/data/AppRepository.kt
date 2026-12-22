@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import modeMagerID.i3arc.net.update.AppUpdateManager
 
 /**
  * Penyimpanan status bersama untuk UI dan Accessibility Service
@@ -57,6 +58,7 @@ object AppRepository {
         // Pulihkan status START setelah proses aplikasi dimatikan/dimulai ulang.
         monitoring = SettingsStore.loadMonitoring(app)
         finance = SettingsStore.loadFinance(app)
+        AppUpdateManager.startBackgroundChecker(app)
         initialized = true
     }
 

@@ -17,10 +17,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +36,7 @@ import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.KeywordField
 import modeMagerID.i3arc.net.ui.components.LineDivider
+import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
 import modeMagerID.i3arc.net.ui.components.SegmentedControl
@@ -53,6 +57,7 @@ import modeMagerID.i3arc.net.util.openMiuiBatteryConfig
 import modeMagerID.i3arc.net.util.openMiuiPermissionEditor
 import modeMagerID.i3arc.net.util.openOverlaySettings
 import modeMagerID.i3arc.net.util.requestIgnoreBatteryOptimizations
+import modeMagerID.i3arc.net.update.AppUpdateManager
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
 private const val APP_NAME = "ModeMager - Indrive"
@@ -74,6 +79,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val secureOk = remember(tick) { hasSecureSettingsPermission(context) }
     val miui = remember { isMiui() }
     var confirmReset by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val updateState by AppUpdateManager.state.collectAsState()
 
     Column(
         modifier = modifier
@@ -301,7 +308,27 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
             InfoLine("Versi", installedVer)
-            Spacer(Modifier.height(8.dp))
+            InfoLine("Status update", updateState.statusText)
+            Spacer(Modifier.height(10.dp))
+            if (updateState.hasUpdate) {
+                PrimaryButton(
+                    text = "Update ke v${updateState.latestVersion}",
+                    onClick = { AppUpdateManager.openDialog() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                SecondaryButton(
+                    text = if (updateState.isChecking) "Memeriksa pembaruan..." else "Cek Update",
+                    enabled = !updateState.isChecking,
+                    onClick = {
+                        scope.launch {
+                            AppUpdateManager.checkForUpdate(context, manual = true)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Text(text = APP_DESCRIPTION, color = c.textSecondary, fontSize = 13.sp)
         }
         Spacer(Modifier.height(8.dp))

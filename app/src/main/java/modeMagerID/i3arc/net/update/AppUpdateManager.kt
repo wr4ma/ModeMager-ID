@@ -1,24 +1,40 @@
 package modeMagerID.i3arc.net.update
 
+import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import modeMagerID.i3arc.net.MainActivity
+import modeMagerID.i3arc.net.R
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class UpdateUiState(
     val showDialog: Boolean = false,
+    val hasUpdate: Boolean = false,
+    val isChecking: Boolean = false,
+    val statusText: String = "Otomatis di background",
     val currentVersion: Int = 1,
     val latestVersion: Int = 1,
     val isDownloading: Boolean = false,
@@ -37,8 +53,30 @@ object AppUpdateManager {
     private const val APK_URL =
         "https://raw.githubusercontent.com/$GITHUB_USER/$GITHUB_REPO/$BRANCH/released/ModeMager-ID.apk"
 
+    private const val CHECK_INTERVAL_MS = 30_000L
+    private const val UPDATE_CHANNEL_ID = "modemager_updates"
+    private const val UPDATE_NOTIF_ID = 1002
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val backgroundStarted = AtomicBoolean(false)
+
+    private var dismissedVersion: Int? = null
+    private var notifiedVersion: Int? = null
+
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
+
+    fun startBackgroundChecker(context: Context) {
+        val appContext = context.applicationContext
+        if (!backgroundStarted.compareAndSet(false, true)) return
+
+        bgScope.launch {
+            while (true) {
+                checkForUpdate(appContext, manual = false)
+                delay(CHECK_INTERVAL_MS)
+            }
+        }
+    }
 
     fun getInstalledVersionCode(context: Context): Int {
         return try {
@@ -49,24 +87,75 @@ object AppUpdateManager {
         }
     }
 
-    suspend fun checkForUpdate(context: Context) {
-        if (_state.value.isDownloading) return
+    suspend fun checkForUpdate(context: Context, manual: Boolean = false) {
+        if (_state.value.isDownloading || _state.value.isChecking) return
 
-        val localVersion = getInstalledVersionCode(context)
-        val remoteVersion = fetchRemoteVersion() ?: return
+        val appContext = context.applicationContext
+        val localVersion = getInstalledVersionCode(appContext)
+
+        if (manual) {
+            _state.value = _state.value.copy(
+                isChecking = true,
+                statusText = "Memeriksa..."
+            )
+        }
+
+        val remoteVersion = fetchRemoteVersion()
+        if (remoteVersion == null) {
+            if (manual) {
+                _state.value = _state.value.copy(
+                    isChecking = false,
+                    statusText = if (_state.value.hasUpdate) {
+                        "Tersedia v${_state.value.latestVersion}"
+                    } else {
+                        "Gagal memeriksa"
+                    }
+                )
+                showToast(appContext, "Gagal memeriksa pembaruan. Cek koneksi internet.")
+            }
+            return
+        }
 
         if (remoteVersion > localVersion) {
+            val shouldOpenPopup = manual || dismissedVersion != remoteVersion
             _state.value = _state.value.copy(
-                showDialog = true,
+                showDialog = if (shouldOpenPopup) true else _state.value.showDialog,
+                hasUpdate = true,
+                isChecking = false,
+                statusText = "Tersedia v$remoteVersion",
                 currentVersion = localVersion,
                 latestVersion = remoteVersion,
                 errorMessage = null
             )
+            if (!manual && notifiedVersion != remoteVersion && !isAppInForeground(appContext)) {
+                notifiedVersion = remoteVersion
+                postUpdateNotification(appContext, remoteVersion)
+            }
+        } else {
+            _state.value = _state.value.copy(
+                hasUpdate = false,
+                isChecking = false,
+                statusText = "Versi terbaru (v$localVersion)",
+                currentVersion = localVersion,
+                latestVersion = localVersion
+            )
+            if (manual) {
+                showToast(appContext, "Aplikasi sudah versi terbaru (v$localVersion)")
+            }
         }
+    }
+
+    fun openDialog() {
+        dismissedVersion = null
+        _state.value = _state.value.copy(
+            showDialog = true,
+            errorMessage = null
+        )
     }
 
     fun dismissDialog() {
         if (!_state.value.isDownloading) {
+            dismissedVersion = _state.value.latestVersion
             _state.value = _state.value.copy(showDialog = false, errorMessage = null)
         }
     }
@@ -74,6 +163,7 @@ object AppUpdateManager {
     suspend fun downloadAndInstall(context: Context) {
         if (_state.value.isDownloading) return
 
+        val appContext = context.applicationContext
         _state.value = _state.value.copy(
             isDownloading = true,
             downloadProgress = 0f,
@@ -82,7 +172,7 @@ object AppUpdateManager {
 
         val resultFile = withContext(Dispatchers.IO) {
             try {
-                val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val updateDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
                 val targetApk = File(updateDir, "ModeMager-ID-update.apk")
                 if (targetApk.exists()) targetApk.delete()
 
@@ -121,7 +211,7 @@ object AppUpdateManager {
                 downloadProgress = 1f,
                 pendingApkFile = resultFile
             )
-            triggerInstall(context, resultFile)
+            triggerInstall(appContext, resultFile)
         }
     }
 
@@ -129,7 +219,7 @@ object AppUpdateManager {
         val apk = _state.value.pendingApkFile ?: return
         if (!apk.exists()) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()) {
-            triggerInstall(context, apk)
+            triggerInstall(context.applicationContext, apk)
         }
     }
 
@@ -157,6 +247,53 @@ object AppUpdateManager {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(installIntent)
+    }
+
+    private fun postUpdateNotification(context: Context, version: Int) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    UPDATE_CHANNEL_ID,
+                    "Pembaruan Aplikasi",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+                nm.createNotificationChannel(channel)
+            }
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                UPDATE_NOTIF_ID,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("Update ModeMager v$version tersedia")
+                .setContentText("Ketuk untuk memasang versi terbaru")
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(UPDATE_NOTIF_ID, notif)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isAppInForeground(context: Context): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val procs = am.runningAppProcesses ?: return false
+        return procs.any {
+            it.processName == context.packageName &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+    }
+
+    private suspend fun showToast(context: Context, msg: String) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private suspend fun fetchRemoteVersion(): Int? = withContext(Dispatchers.IO) {

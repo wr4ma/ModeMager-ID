@@ -96,9 +96,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.onResume()
+        AppUpdateManager.startBackgroundChecker(applicationContext)
         AppUpdateManager.resumePendingInstallIfPermitted(applicationContext)
         lifecycleScope.launch {
-            AppUpdateManager.checkForUpdate(applicationContext)
+            AppUpdateManager.checkForUpdate(applicationContext, manual = false)
         }
         // Beri waktu 1,5 dtk agar sistem sempat menyambungkan service sebelum dicek.
         healHandler.removeCallbacks(healTask)
