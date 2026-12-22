@@ -358,8 +358,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     AppRepository.triggerAntiDetectCooldown(WARNING_COOLDOWN_DURATION_MS)
                 }
                 debugTrace?.apply {
-                    append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.
-")
+                    append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.\n")
                 }
                 val closeDelay = if (s.humanizeInput) Random.nextLong(420L, 780L) else 250L
                 handler.postDelayed({
@@ -385,8 +384,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 lastDebugDumpAt = now
                 val report = buildDebugReport(
                     roots, allItems, s,
-                    "[ANTI-DETEKSI COOLDOWN] Sisa ${cooldownSec} detik, klik otomatis ditahan sementara.
-"
+                    "[ANTI-DETEKSI COOLDOWN] Sisa ${cooldownSec} detik, klik otomatis ditahan sementara.\n"
                 )
                 AppRepository.updateDebugDump(report, isOrderScreen = false)
             }
@@ -467,8 +465,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         append(" distM=").append(dist)
                         append(" rating=").append(rating)
                         append(" acceptBtn=").append(anyAcceptBtn?.text)
-                        append('
-')
+                        append('\n')
                     }
                 }
             }
@@ -507,50 +504,37 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     ): String {
         val sb = StringBuilder()
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        sb.append("=== MODEMAGER DEBUG REPORT ===
-")
-        sb.append("Waktu: ").append(time).append('
-')
+        sb.append("=== MODEMAGER DEBUG REPORT ===\n")
+        sb.append("Waktu: ").append(time).append('\n')
         sb.append("Monitor: ").append(if (AppRepository.monitoring) "ON" else "OFF")
             .append(" | Service: ").append(if (AppRepository.serviceConnected) "CONNECTED" else "DISCONNECTED")
             .append(" | Pulang: ").append(if (s.homeModeActive) "ON" else "OFF")
-            .append(" | Windows: ").append(roots.size).append('
-')
+            .append(" | Windows: ").append(roots.size).append('\n')
         sb.append("Aksi: Terima=").append(s.autoAuction)
             .append(", TawarMax=").append(s.autoOfferHighest)
             .append(", Kurir=").append(s.autoCourier)
             .append(", Skip=").append(s.autoSkipOrder)
-            .append(", Refresh=").append(s.autoRefreshOrder).append('
-')
+            .append(", Refresh=").append(s.autoRefreshOrder).append('\n')
         sb.append("Filter: Harga=").append(if (s.priceFilter) "${s.minPrice}-${s.maxPrice}" else "OFF")
             .append(", Jarak=").append(if (s.distanceFilter) "<=${s.maxDistanceM}m" else "OFF")
             .append(", Rating=").append(if (s.ratingFilter) ">=${s.minRating}" else "OFF")
             .append(", MapWL=").append(if (s.mapWhitelist.enabled) "${s.mapWhitelist.radiusM}m" else "OFF")
             .append(", MapBL=").append(if (s.mapBlacklist.enabled) "${s.mapBlacklist.radiusM}m" else "OFF")
-            .append('
-')
+            .append('\n')
         if (trace.isNotBlank()) {
-            sb.append("
-=== TRACE PARSER & FILTER ===
-")
-            sb.append(trace.trimEnd()).append('
-')
+            sb.append("\n=== TRACE PARSER & FILTER ===\n")
+            sb.append(trace.trimEnd()).append('\n')
         }
-        sb.append("
-=== FLAT ITEMS (${allItems.size}) ===
-")
+        sb.append("\n=== FLAT ITEMS (${allItems.size}) ===\n")
         allItems.take(90).forEachIndexed { idx, item ->
             sb.append(idx).append(". ")
             if (item.viewId.isNotEmpty()) sb.append('#').append(item.viewId).append(' ')
-            sb.append('"').append(item.text.replace('
-', ' ')).append("" ")
+            sb.append('"').append(item.text.replace('\n', ' ')).append("\" ")
                 .append(item.bounds.left).append(',').append(item.bounds.top)
                 .append('-').append(item.bounds.right).append(',').append(item.bounds.bottom)
-                .append('
-')
+                .append('\n')
         }
-        sb.append('
-')
+        sb.append('\n')
         sb.append(NodeReader.dumpDetailed(roots))
         return sb.toString()
     }
@@ -851,14 +835,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
 
         debugTrace?.apply {
-            append("[DETAIL] btn="").append(button.text)
-            append("" price=").append(price)
+            append("[DETAIL] btn=\"").append(button.text)
+            append("\" price=").append(price)
             append(" distM=").append(distance)
             append(" rating=").append(rating)
-            append(" dest="").append(destination).append('"')
+            append(" dest=\"").append(destination).append('"')
             append(" -> ").append(status).append(": ").append(reason)
-            append('
-')
+            append('\n')
         }
 
         record(sig, order, status, reason + destinationNote(order, s))
@@ -1057,10 +1040,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 append(" price=").append(price)
                 append(" distM=").append(distance)
                 append(" rating=").append(rating)
-                append(" dest="").append(order.destinationText).append('"')
+                append(" dest=\"").append(order.destinationText).append('"')
                 append(" -> ").append(status).append(": ").append(reason)
-                append('
-')
+                append('\n')
             }
 
             record(sig, order, status, reason + destinationNote(order, s))

@@ -563,18 +563,11 @@ fun PriceRangeInput(
                 onTextChange = { onMaxChange(it.toIntOrNull() ?: 0) }
             )
         }
-        Spacer(Modifier.height(4.dp))
         if (invalid) {
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "Harga minimum tidak boleh melebihi maksimum",
                 color = c.error,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
-            )
-        } else {
-            Text(
-                text = "> RANGE: " + formatRupiah(minPrice) + " – " + formatRupiah(maxPrice),
-                color = c.cyan,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )
