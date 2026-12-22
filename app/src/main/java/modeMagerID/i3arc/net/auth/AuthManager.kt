@@ -20,10 +20,11 @@ data class AuthSession(
     val role: String,
     val mode: String,
     val expireDate: String,
+    val allowDebug: Boolean,
     val verifiedAt: Long
 ) {
     val isLord: Boolean
-        get() = role.equals("Lord", ignoreCase = true)
+        get() = allowDebug || role.equals("Lord", ignoreCase = true)
 
     val isTrial: Boolean
         get() = role.equals("Trial", ignoreCase = true) || mode.equals("trial", ignoreCase = true)
@@ -32,12 +33,13 @@ data class AuthSession(
 data class AuthResult(
     val ok: Boolean,
     val message: String = "",
-    val errorCode: String = ""
+    val status: String = ""
 )
 
 object AuthManager {
     private const val PREF_FILE = "modemager_auth_session"
     private const val APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyc5lfTjkFqCpjRB70Wq_4ack9Nq6ZyBqP3pa-JRB7sEs-JKQ9nzBYaIpqwNox97XAA/exec"
+    private const val APP_CLIENT_TOKEN = "MMID_CLIENT_2026_V1"
 
     var session by mutableStateOf<AuthSession?>(null)
         private set
@@ -98,7 +100,7 @@ object AuthManager {
         if (u.isEmpty() || p.isEmpty()) {
             return AuthResult(false, "User dan Password wajib diisi.")
         }
-        return authenticate(context, mode = "member", user = u, password = p)
+        return authenticate(context, action = "login", mode = "normal", user = u, password = p)
     }
 
     suspend fun loginTrial(context: Context, trialCode: String): AuthResult {
@@ -106,7 +108,7 @@ object AuthManager {
         if (code.isEmpty()) {
             return AuthResult(false, "Kode Trial wajib diisi.")
         }
-        return authenticate(context, mode = "trial", user = code, password = code)
+        return authenticate(context, action = "login", mode = "trial", user = code, password = code)
     }
 
     suspend fun verifySavedSession(context: Context, force: Boolean = false) {
@@ -120,31 +122,36 @@ object AuthManager {
         try {
             val res = sendAuthRequest(
                 context = context,
+                action = "check",
                 mode = current.mode,
                 user = current.user,
                 password = current.password
-            )
-            if (res == null) {
+            ) ?: return
+
+            if (!res.optBoolean("ok", false)) {
                 return
             }
-            val ok = res.optBoolean("ok", false)
-            if (ok) {
+
+            val authorized = res.optBoolean("authorized", false)
+            if (authorized) {
                 val role = res.optString("role", current.role).ifBlank { current.role }
                 val resolvedUser = res.optString("user", current.user).ifBlank { current.user }
                 val expire = res.optString("expire_date", current.expireDate)
+                val allowDebug = res.optBoolean("allow_debug", role.equals("Lord", ignoreCase = true))
                 val updated = current.copy(
                     user = resolvedUser,
                     role = role,
                     expireDate = expire,
+                    allowDebug = allowDebug,
                     verifiedAt = System.currentTimeMillis()
                 )
                 saveSession(context, updated)
                 sessionWarning = null
                 enforceRoleRestrictions()
             } else {
-                val err = res.optString("error", "")
+                val status = res.optString("status", "")
                 val msg = res.optString("message", "Sesi tidak valid atau telah berakhir.")
-                if (err in setOf("BANNED", "EXPIRED", "DEVICE_MISMATCH", "INVALID_CREDENTIALS", "INVALID_TRIAL")) {
+                if (status in setOf("BANNED", "EXPIRED", "DEVICE_MISMATCH", "INVALID_CREDENTIALS")) {
                     logout(context, reason = msg)
                 }
             }
@@ -155,23 +162,27 @@ object AuthManager {
 
     private suspend fun authenticate(
         context: Context,
+        action: String,
         mode: String,
         user: String,
         password: String
     ): AuthResult {
-        val json = sendAuthRequest(context, mode, user, password)
+        val json = sendAuthRequest(context, action, mode, user, password)
             ?: return AuthResult(false, "Gagal terhubung ke server. Periksa koneksi internet.")
 
         val ok = json.optBoolean("ok", false)
-        if (!ok) {
-            val err = json.optString("error", "AUTH_FAILED")
-            val msg = json.optString("message", "Autentikasi gagal.")
-            return AuthResult(false, msg, err)
+        val authorized = json.optBoolean("authorized", false)
+        val status = json.optString("status", json.optString("error", "AUTH_FAILED"))
+        val msg = json.optString("message", "Autentikasi gagal.")
+
+        if (!ok || !authorized) {
+            return AuthResult(false, msg, status)
         }
 
         val resolvedUser = json.optString("user", user).ifBlank { user }
         val role = json.optString("role", if (mode == "trial") "Trial" else "User")
         val expire = json.optString("expire_date", "")
+        val allowDebug = json.optBoolean("allow_debug", role.equals("Lord", ignoreCase = true))
 
         val newSession = AuthSession(
             user = resolvedUser,
@@ -179,13 +190,14 @@ object AuthManager {
             role = role,
             mode = mode,
             expireDate = expire,
+            allowDebug = allowDebug,
             verifiedAt = System.currentTimeMillis()
         )
         saveSession(context, newSession)
         sessionWarning = null
         lastBgCheckAt = System.currentTimeMillis()
         enforceRoleRestrictions()
-        return AuthResult(true, "Berhasil masuk")
+        return AuthResult(true, msg.ifBlank { "Berhasil masuk" }, status)
     }
 
     fun logout(context: Context, reason: String? = null) {
@@ -208,6 +220,7 @@ object AuthManager {
             .putString("role", s.role)
             .putString("mode", s.mode)
             .putString("expireDate", s.expireDate)
+            .putBoolean("allowDebug", s.allowDebug)
             .putLong("verifiedAt", s.verifiedAt)
             .apply()
     }
@@ -217,21 +230,24 @@ object AuthManager {
         val user = p.getString("user", null)?.takeIf { it.isNotBlank() } ?: return null
         val pass = p.getString("password", null)?.takeIf { it.isNotBlank() } ?: return null
         val role = p.getString("role", "User") ?: "User"
-        val mode = p.getString("mode", "member") ?: "member"
+        val mode = p.getString("mode", "normal") ?: "normal"
         val expire = p.getString("expireDate", "") ?: ""
+        val allowDebug = p.getBoolean("allowDebug", role.equals("Lord", ignoreCase = true))
         val verifiedAt = p.getLong("verifiedAt", 0L)
-        return AuthSession(user, pass, role, mode, expire, verifiedAt)
+        return AuthSession(user, pass, role, mode, expire, allowDebug, verifiedAt)
     }
 
     private suspend fun sendAuthRequest(
         context: Context,
+        action: String,
         mode: String,
         user: String,
         password: String
     ): JSONObject? = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject()
-                .put("action", "auth")
+                .put("action", action)
+                .put("app_token", APP_CLIENT_TOKEN)
                 .put("mode", mode)
                 .put("user", user)
                 .put("password", password)
