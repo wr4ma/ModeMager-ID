@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.util.Locale
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
@@ -41,13 +42,13 @@ object FloatingPanel {
 
 class FloatingPanelService : Service() {
 
-    // Cyberpunk Futuristic Terminal HUD Palette (Zero-overhead native drawables)
     private val colorBg = 0xF2060908.toInt()
     private val colorHeaderBg = 0xFF0C1411.toInt()
     private val colorBorder = 0xFF1F382E.toInt()
     private val colorBorderActive = 0xFF00F0FF.toInt()
     private val colorAccent = 0xFFB8F22C.toInt()
     private val colorCyan = 0xFF00F0FF.toInt()
+    private val colorSurface2 = 0xFF131D19.toInt()
     private val colorText = 0xFFEAF7F0.toInt()
     private val colorMuted = 0xFF7D968A.toInt()
     private val colorError = 0xFFFF4D6D.toInt()
@@ -62,6 +63,8 @@ class FloatingPanelService : Service() {
     private var featuresText: TextView? = null
     private var batteryText: TextView? = null
     private var lastBattery = ""
+    private var homeButton: TextView? = null
+    private var homeBg: GradientDrawable? = null
     private var toggleButton: TextView? = null
     private var toggleBg: GradientDrawable? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -169,9 +172,39 @@ class FloatingPanelService : Service() {
         features.textSize = 9.5f
         features.typeface = Typeface.MONOSPACE
         features.setTextColor(colorText)
-        features.setPadding(dp(2), dp(2), dp(2), dp(7))
+        features.setPadding(dp(2), dp(2), dp(2), dp(6))
         root.addView(features)
         featuresText = features
+
+        // 1-Tap Mode Arah Pulang (Basecamp Lock) button
+        val homeBtn = TextView(this)
+        homeBtn.gravity = Gravity.CENTER
+        homeBtn.textSize = 9.5f
+        homeBtn.typeface = Typeface.MONOSPACE
+        homeBtn.setTypeface(homeBtn.typeface, Typeface.BOLD)
+        homeBtn.setPadding(dp(6), dp(5), dp(6), dp(5))
+        val hb = roundedBg(colorSurface2, 5)
+        hb.setStroke(dp(1), colorBorder)
+        homeBtn.background = hb
+        homeBg = hb
+        homeBtn.setOnClickListener {
+            val toggled = AppRepository.toggleHomeMode()
+            if (!toggled) {
+                Toast.makeText(
+                    applicationContext,
+                    "Set titik Basecamp Pulang di aplikasi ModeMager dulu",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            updatePanel(force = true)
+        }
+        val homeLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        homeLp.bottomMargin = dp(5)
+        root.addView(homeBtn, homeLp)
+        homeButton = homeBtn
 
         val toggle = TextView(this)
         toggle.gravity = Gravity.CENTER
@@ -198,7 +231,7 @@ class FloatingPanelService : Service() {
         ))
         toggleButton = toggle
 
-        val panelWidth = minOf(dp(164), resources.displayMetrics.widthPixels - dp(16))
+        val panelWidth = minOf(dp(168), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
             panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -302,7 +335,15 @@ class FloatingPanelService : Service() {
         if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
         if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
         if (s.ratingFilter) features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating))
-        if (s.addressFilter && s.addressKeyword.isNotBlank()) {
+        if (s.homeModeActive && s.homeZone.configured) {
+            features.add("PULANG ≤" + formatMeters(s.homeZone.radiusM))
+        } else if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {
+            features.add("WL:Map " + formatMeters(s.mapWhitelist.radiusM))
+        }
+        if (s.mapBlacklist.enabled && s.mapBlacklist.configured) {
+            features.add("BL:Map " + formatMeters(s.mapBlacklist.radiusM))
+        }
+        if (!s.homeModeActive && s.addressFilter && s.addressKeyword.isNotBlank()) {
             features.add("WL:" + AddressTemplates.count(s.addressKeyword))
         }
         if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
@@ -334,6 +375,19 @@ class FloatingPanelService : Service() {
         }
 
         featuresText?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        homeButton?.visibility = if (collapsed) View.GONE else View.VISIBLE
+
+        if (s.homeModeActive && s.homeZone.configured) {
+            homeButton?.text = "[ PULANG: ON ]"
+            homeButton?.setTextColor(colorDark)
+            homeBg?.setColor(colorCyan)
+            homeBg?.setStroke(dp(1), colorCyan)
+        } else {
+            homeButton?.text = "[ PULANG: OFF ]"
+            homeButton?.setTextColor(if (s.homeZone.configured) colorCyan else colorMuted)
+            homeBg?.setColor(colorSurface2)
+            homeBg?.setStroke(dp(1), colorBorder)
+        }
 
         when {
             cooldownSec > 0 -> {

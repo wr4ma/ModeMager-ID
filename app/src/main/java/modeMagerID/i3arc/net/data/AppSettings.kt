@@ -21,6 +21,10 @@ data class AppSettings(
     val addressKeyword: String = "",
     val addressBlacklistFilter: Boolean = false,
     val addressBlacklist: String = "",
+    val mapWhitelist: MapZone = MapZone(radiusM = 3000),
+    val mapBlacklist: MapZone = MapZone(radiusM = 1500),
+    val homeZone: MapZone = MapZone(radiusM = 2500),
+    val homeModeActive: Boolean = false,
     val floatingPanel: Boolean = true,
     val debugMode: Boolean = false
 )

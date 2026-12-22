@@ -87,7 +87,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             try {
                 processScreen(forceDebugImmediate = false)
             } catch (_: Exception) {
-                // Fail-safe
             }
             val cost = SystemClock.elapsedRealtime() - start
             if (cost > 150L && !urgent) {
@@ -212,7 +211,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return out
     }
 
-    /** Deteksi modal peringatan inDrive ("Tindakan terakhir Anda tidak berhasil / nonaktifkan pengeklik otomatis"). */
     private fun detectAntiBotWarning(items: List<NodeItem>): NodeItem? {
         val joined = items.joinToString(" ") { it.text }.lowercase()
         val isWarning = joined.contains("tindakan terakhir anda tidak berhasil") ||
@@ -292,7 +290,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             var onDetailWindow = false
 
             for (entry in winEntries) {
-                // Kumpulkan dengan includeOffscreen=true agar tombol tawaran yang terpotong di Split Screen tetap terbaca!
                 val windowItemsFull = ArrayList<NodeItem>()
                 NodeReader.collect(entry.root, windowItemsFull, dm.widthPixels, dm.heightPixels, includeOffscreen = true)
                 if (windowItemsFull.isEmpty()) continue
@@ -390,7 +387,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         sb.append("Waktu: ").append(time).append('\n')
         sb.append("Monitor: ").append(if (AppRepository.monitoring) "ON" else "OFF")
             .append(" | Service: ").append(if (AppRepository.serviceConnected) "CONNECTED" else "DISCONNECTED")
-            .append(" | Humanize: ").append(if (s.humanizeInput) "ON" else "OFF")
+            .append(" | Pulang: ").append(if (s.homeModeActive) "ON" else "OFF")
             .append(" | Windows: ").append(roots.size).append('\n')
         sb.append("Aksi: Terima=").append(s.autoAuction)
             .append(", TawarMax=").append(s.autoOfferHighest)
@@ -399,8 +396,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         sb.append("Filter: Harga=").append(if (s.priceFilter) "${s.minPrice}-${s.maxPrice}" else "OFF")
             .append(", Jarak=").append(if (s.distanceFilter) "<=${s.maxDistanceM}m" else "OFF")
             .append(", Rating=").append(if (s.ratingFilter) ">=${s.minRating}" else "OFF")
-            .append(", Whitelist=").append(if (s.addressFilter) s.addressKeyword else "OFF")
-            .append(", Blacklist=").append(if (s.addressBlacklistFilter) s.addressBlacklist else "OFF")
+            .append(", MapWL=").append(if (s.mapWhitelist.enabled) "${s.mapWhitelist.radiusM}m" else "OFF")
+            .append(", MapBL=").append(if (s.mapBlacklist.enabled) "${s.mapBlacklist.radiusM}m" else "OFF")
             .append('\n')
         if (trace.isNotBlank()) {
             sb.append("\n=== TRACE PARSER & FILTER ===\n")
@@ -497,15 +494,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun extractBasePrice(items: List<NodeItem>, acceptBtn: NodeItem?): Int? {
-        val byId = items.firstNotNullOfOrNull { item ->
-            if (item.viewId.contains("stage_price", ignoreCase = true) ||
-                item.viewId.contains("order_price", ignoreCase = true)
-            ) {
-                OrderParser.parsePriceRp(item.text)
-            } else {
-                null
-            }
-        }
+        val byId = items.firstOrNull { item ->
+            (item.viewId.contains("stage_price", ignoreCase = true) ||
+                item.viewId.contains("order_price", ignoreCase = true)) &&
+                OrderParser.parsePriceRp(item.text) != null
+        }?.let { OrderParser.parsePriceRp(it.text) }
         if (byId != null) return byId
         if (acceptBtn != null) {
             val fromBtn = OrderParser.parsePriceRp(acceptBtn.text)
@@ -547,7 +540,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(decision.status, decision.reason)
     }
 
-    /** Jadwalkan tap dengan dukungan Split Screen (node terpotong/offscreen otomatis di-klik langsung atau di-scroll). */
     private fun scheduleHumanTap(
         actionKey: String,
         node: AccessibilityNodeInfo,
@@ -578,7 +570,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    // Layar detail / jendela terima order & lelangan.
     private fun handleDetail(
         windowItems: List<NodeItem>,
         allItems: List<NodeItem>,
@@ -687,7 +678,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         needsRetry = gate.first == 1
                     }
                 } else {
-                    // Dalam Split Screen yang belum dirender penuh, scroll lembar detail ke bawah secara otomatis
                     val scrollGate = clickGate("scroll_offer|" + sig, 900L, maxAttempts = 2)
                     if (scrollGate.first == 0) {
                         autoScrollDetailSheet(button.node, winBounds, s.humanizeInput)
@@ -822,7 +812,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return cards.sortedBy { it.bounds.top }
     }
 
-    // Layar daftar order.
     private fun handleList(
         roots: List<AccessibilityNodeInfo>,
         all: List<NodeItem>,
@@ -994,7 +983,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun destinationNote(o: ScreenOrder, s: AppSettings): String {
-        if (!s.addressFilter && !s.addressBlacklistFilter) return ""
+        val anyLocationFilter = s.addressFilter ||
+            s.addressBlacklistFilter ||
+            s.mapWhitelist.enabled ||
+            s.mapBlacklist.enabled ||
+            s.homeModeActive
+        if (!anyLocationFilter) return ""
         return if (o.destinationText.isBlank()) " [tujuan: tidak terbaca]"
         else " [tujuan: " + o.destinationText.take(40) + "]"
     }
@@ -1048,7 +1042,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return dispatchGesture(gesture, null, null)
     }
 
-    /** Gulir panel detail ke atas saat dalam Split Screen agar tombol tawaran di bagian bawah muncul. */
     private fun autoScrollDetailSheet(anchorNode: AccessibilityNodeInfo, winBounds: Rect, humanize: Boolean): Boolean {
         var cur: AccessibilityNodeInfo? = anchorNode
         var up = 0
@@ -1091,14 +1084,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         )
     }
 
-    /**
-     * Lakukan ketukan yang aman baik di layar penuh maupun Split Screen:
-     * - Jika target berada di luar area jendela inDrive (terpotong Split Screen), eksekusi langsung
-     *   melalui ACTION_CLICK pada node/parent-nya sehingga tidak salah menyentuh aplikasi di belahan layar lain,
-     *   dan gulir panel detail bila diperlukan.
-     * - Jika target terlihat di dalam jendela inDrive, gunakan gestur sentuh manusiawi (jitter + micro-drift)
-     *   yang dibatasi ketat di dalam [winBounds].
-     */
     private fun performTap(
         node: AccessibilityNodeInfo,
         fallbackBounds: Rect?,
@@ -1126,7 +1111,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         if (clippedOrOffscreen) {
             val clicked = fallbackAccessibilityClick(node)
-            // Gulir juga sedikit ke bawah agar jika inDrive butuh viewport terlihat, retry berikutnya langsung kena
             autoScrollDetailSheet(node, winBounds, humanize)
             if (clicked) return true
         }

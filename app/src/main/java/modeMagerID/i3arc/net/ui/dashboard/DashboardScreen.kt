@@ -45,16 +45,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
+import modeMagerID.i3arc.net.data.MapZone
+import modeMagerID.i3arc.net.data.MapZoneType
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AddressListEditor
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.LineDivider
+import modeMagerID.i3arc.net.ui.components.MapRadiusPickerDialog
 import modeMagerID.i3arc.net.ui.components.NumberField
 import modeMagerID.i3arc.net.ui.components.PriceRangeInput
 import modeMagerID.i3arc.net.ui.components.PrimaryButton
@@ -92,6 +96,8 @@ fun DashboardScreen(
             "?"
         }
     }
+
+    var activeMapPicker by remember { mutableStateOf<MapZoneType?>(null) }
 
     var cooldownSec by remember { mutableIntStateOf(AppRepository.remainingCooldownSec()) }
     LaunchedEffect(AppRepository.antiDetectCooldownUntil) {
@@ -340,6 +346,38 @@ fun DashboardScreen(
                 }
             }
 
+            // Mode Arah Pulang (Basecamp Lock 1-Tap)
+            item(key = "homemode") {
+                AppCard {
+                    SectionTitle("Mode Arah Pulang")
+                    Spacer(Modifier.height(2.dp))
+                    ToggleRow(
+                        title = "Kunci Tujuan ke Basecamp",
+                        subtitle = "Semua filter utama tetap aktif, tujuan dikunci ke radius pulang",
+                        badge = if (s.homeModeActive) "PULANG ON" else null,
+                        checked = s.homeModeActive,
+                        onChange = { on ->
+                            if (on && !s.homeZone.configured) {
+                                activeMapPicker = MapZoneType.HOME
+                            } else {
+                                vm.updateSettings { st ->
+                                    st.copy(
+                                        homeModeActive = on,
+                                        homeZone = st.homeZone.copy(enabled = on)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                    MapZoneSummaryBar(
+                        zone = s.homeZone,
+                        accentColor = c.accent,
+                        buttonLabel = if (s.homeZone.configured) "Ubah Titik Pulang" else "Set Titik Basecamp",
+                        onOpenMap = { activeMapPicker = MapZoneType.HOME }
+                    )
+                }
+            }
+
             // Preventif / Anti-Deteksi
             item(key = "antidetect") {
                 AppCard {
@@ -425,8 +463,60 @@ fun DashboardScreen(
                         )
                     }
                     LineDivider()
+                    // Radius Peta Whitelist
                     FilterBlock(
-                        title = "Whitelist Alamat Tujuan",
+                        title = "Whitelist Radius Peta",
+                        subtitle = "Terima order dengan tujuan di dalam lingkaran peta",
+                        badge = if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {
+                            formatMeters(s.mapWhitelist.radiusM)
+                        } else null,
+                        checked = s.mapWhitelist.enabled,
+                        onChange = { on ->
+                            if (on && !s.mapWhitelist.configured) {
+                                activeMapPicker = MapZoneType.WHITELIST
+                            } else {
+                                vm.updateSettings { st ->
+                                    st.copy(mapWhitelist = st.mapWhitelist.copy(enabled = on))
+                                }
+                            }
+                        }
+                    ) {
+                        MapZoneSummaryBar(
+                            zone = s.mapWhitelist,
+                            accentColor = c.cyan,
+                            buttonLabel = "Pilih Titik & Radius di Peta",
+                            onOpenMap = { activeMapPicker = MapZoneType.WHITELIST }
+                        )
+                    }
+                    LineDivider()
+                    // Radius Peta Blacklist
+                    FilterBlock(
+                        title = "Blacklist Radius Peta",
+                        subtitle = "Tolak order dengan tujuan di dalam lingkaran merah",
+                        badge = if (s.mapBlacklist.enabled && s.mapBlacklist.configured) {
+                            formatMeters(s.mapBlacklist.radiusM)
+                        } else null,
+                        checked = s.mapBlacklist.enabled,
+                        onChange = { on ->
+                            if (on && !s.mapBlacklist.configured) {
+                                activeMapPicker = MapZoneType.BLACKLIST
+                            } else {
+                                vm.updateSettings { st ->
+                                    st.copy(mapBlacklist = st.mapBlacklist.copy(enabled = on))
+                                }
+                            }
+                        }
+                    ) {
+                        MapZoneSummaryBar(
+                            zone = s.mapBlacklist,
+                            accentColor = c.error,
+                            buttonLabel = "Pilih Titik & Radius di Peta",
+                            onOpenMap = { activeMapPicker = MapZoneType.BLACKLIST }
+                        )
+                    }
+                    LineDivider()
+                    FilterBlock(
+                        title = "Whitelist Kata Kunci",
                         subtitle = "Hanya order yang tujuannya cocok kata kunci",
                         badge = if (s.addressFilter && s.addressKeyword.isNotBlank()) {
                             AddressTemplates.count(s.addressKeyword).toString() + " area"
@@ -442,7 +532,7 @@ fun DashboardScreen(
                     }
                     LineDivider()
                     FilterBlock(
-                        title = "Blacklist Alamat Tujuan",
+                        title = "Blacklist Kata Kunci",
                         subtitle = "Tolak order yang tujuannya cocok kata kunci",
                         badge = if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
                             AddressTemplates.count(s.addressBlacklist).toString() + " area"
@@ -470,6 +560,89 @@ fun DashboardScreen(
                 NodeInspectorCard(connected = connected)
             }
         }
+    }
+
+    activeMapPicker?.let { type ->
+        val initial = when (type) {
+            MapZoneType.WHITELIST -> s.mapWhitelist
+            MapZoneType.BLACKLIST -> s.mapBlacklist
+            MapZoneType.HOME -> s.homeZone
+        }
+        MapRadiusPickerDialog(
+            zoneType = type,
+            initialZone = initial,
+            onDismiss = { activeMapPicker = null },
+            onSave = { savedZone ->
+                vm.updateSettings { st ->
+                    when (type) {
+                        MapZoneType.WHITELIST -> st.copy(mapWhitelist = savedZone)
+                        MapZoneType.BLACKLIST -> st.copy(mapBlacklist = savedZone)
+                        MapZoneType.HOME -> st.copy(homeZone = savedZone, homeModeActive = true)
+                    }
+                }
+                activeMapPicker = null
+                Toast.makeText(
+                    context,
+                    "${type.title} disimpan (${formatMeters(savedZone.radiusM)})",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+}
+
+@Composable
+private fun MapZoneSummaryBar(
+    zone: MapZone,
+    accentColor: Color,
+    buttonLabel: String,
+    onOpenMap: () -> Unit
+) {
+    val c = ModeTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(c.surface2)
+            .border(1.dp, c.border, RoundedCornerShape(6.dp))
+            .padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (zone.configured) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = zone.label.ifBlank {
+                        String.format(Locale.US, "%.5f, %.5f", zone.lat, zone.lng)
+                    },
+                    color = c.textPrimary,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = " R=${formatMeters(zone.radiusM)}",
+                    color = accentColor,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            Text(
+                text = "Titik koordinat belum diatur (cukup set 1x di peta)",
+                color = c.textSecondary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        SecondaryButton(
+            text = buttonLabel,
+            onClick = onOpenMap,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

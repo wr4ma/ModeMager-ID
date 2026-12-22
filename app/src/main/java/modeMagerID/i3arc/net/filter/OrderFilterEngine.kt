@@ -3,6 +3,7 @@ package modeMagerID.i3arc.net.filter
 import modeMagerID.i3arc.net.data.AppSettings
 import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
+import modeMagerID.i3arc.net.ui.components.formatMeters
 
 enum class Verdict { PASS, FAIL, UNKNOWN }
 
@@ -12,10 +13,7 @@ data class ScreenOrder(
     val rating: Double?,
     val reviews: Int?,
     val type: OrderType,
-    // Gabungan semua teks yang terbaca di baris/layar order ini (nama, alamat jemput, alamat tujuan),
-    // dipakai khusus untuk Filter Alamat (Trip Searah).
     val addressBlob: String = "",
-    // Alamat TUJUAN saja. Whitelist/Blacklist hanya memeriksa ini, bukan alamat penjemputan.
     val destinationText: String = ""
 )
 
@@ -55,22 +53,80 @@ object OrderFilterEngine {
     private fun keywordsOf(text: String): List<String> =
         text.split(",", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
-    /** Whitelist: harus cocok minimal satu kata kunci. */
-    fun isAddressAllowed(destination: String, s: AppSettings): Verdict {
-        if (!s.addressFilter) return Verdict.PASS
-        val keywords = keywordsOf(s.addressKeyword)
-        if (keywords.isEmpty()) return Verdict.PASS
-        if (destination.isBlank()) return Verdict.UNKNOWN
-        return if (TextMatch.anyMatch(destination.lowercase(), keywords)) Verdict.PASS else Verdict.FAIL
+    /** Evaluasi Blacklist (Kata kunci & Radius Peta) - selalu menang jika cocok. */
+    private fun evaluateDestinationBlacklist(destination: String, s: AppSettings): Pair<Verdict, String> {
+        val kwBlacklistActive = s.addressBlacklistFilter && keywordsOf(s.addressBlacklist).isNotEmpty()
+        val mapBlacklistActive = s.mapBlacklist.enabled && s.mapBlacklist.configured
+
+        if (!kwBlacklistActive && !mapBlacklistActive) return Pair(Verdict.PASS, "")
+        if (destination.isBlank()) return Pair(Verdict.UNKNOWN, "Alamat tujuan tidak terbaca")
+
+        if (kwBlacklistActive) {
+            val kws = keywordsOf(s.addressBlacklist)
+            if (TextMatch.anyMatch(destination.lowercase(), kws)) {
+                return Pair(Verdict.FAIL, "Tujuan masuk blacklist")
+            }
+        }
+
+        if (mapBlacklistActive) {
+            when (val res = GeoRadiusMatcher.checkZone(destination, s.mapBlacklist)) {
+                is ZoneCheckResult.Inside -> {
+                    return Pair(Verdict.FAIL, "Tujuan masuk radius blacklist (${formatMeters(res.distanceM)})")
+                }
+                is ZoneCheckResult.Pending -> {
+                    return Pair(Verdict.UNKNOWN, "Memetakan koordinat tujuan...")
+                }
+                is ZoneCheckResult.Outside, is ZoneCheckResult.Unresolved -> Unit
+            }
+        }
+        return Pair(Verdict.PASS, "")
     }
 
-    /** Blacklist: tidak boleh cocok satu pun kata kunci. */
-    fun isAddressNotBlacklisted(destination: String, s: AppSettings): Verdict {
-        if (!s.addressBlacklistFilter) return Verdict.PASS
-        val keywords = keywordsOf(s.addressBlacklist)
-        if (keywords.isEmpty()) return Verdict.PASS
-        if (destination.isBlank()) return Verdict.UNKNOWN
-        return if (TextMatch.anyMatch(destination.lowercase(), keywords)) Verdict.FAIL else Verdict.PASS
+    /** Evaluasi Whitelist / Mode Arah Pulang (Basecamp Lock). */
+    private fun evaluateDestinationWhitelistOrHome(destination: String, s: AppSettings): Pair<Verdict, String> {
+        // 1. Jika Mode Arah Pulang aktif, kunci tujuan wajib masuk radius Basecamp Pulang
+        if (s.homeModeActive && s.homeZone.configured) {
+            if (destination.isBlank()) return Pair(Verdict.UNKNOWN, "Alamat tujuan tidak terbaca")
+            return when (val res = GeoRadiusMatcher.checkZone(destination, s.homeZone)) {
+                is ZoneCheckResult.Inside -> Pair(Verdict.PASS, "")
+                is ZoneCheckResult.Outside -> Pair(
+                    Verdict.FAIL,
+                    "Di luar radius arah pulang (${formatMeters(res.distanceM)} > ${formatMeters(s.homeZone.radiusM)})"
+                )
+                is ZoneCheckResult.Pending -> Pair(Verdict.UNKNOWN, "Memetakan koordinat arah pulang...")
+                is ZoneCheckResult.Unresolved -> Pair(Verdict.UNKNOWN, "Koordinat tujuan belum ditemukan")
+            }
+        }
+
+        // 2. Whitelist normal (Kata Kunci dan/atau Radius Peta)
+        val kwWhitelistActive = s.addressFilter && keywordsOf(s.addressKeyword).isNotEmpty()
+        val mapWhitelistActive = s.mapWhitelist.enabled && s.mapWhitelist.configured
+
+        if (!kwWhitelistActive && !mapWhitelistActive) return Pair(Verdict.PASS, "")
+        if (destination.isBlank()) return Pair(Verdict.UNKNOWN, "Alamat tujuan tidak terbaca")
+
+        if (kwWhitelistActive) {
+            if (TextMatch.anyMatch(destination.lowercase(), keywordsOf(s.addressKeyword))) {
+                return Pair(Verdict.PASS, "")
+            }
+        }
+
+        if (mapWhitelistActive) {
+            return when (val res = GeoRadiusMatcher.checkZone(destination, s.mapWhitelist)) {
+                is ZoneCheckResult.Inside -> Pair(Verdict.PASS, "")
+                is ZoneCheckResult.Pending -> Pair(Verdict.UNKNOWN, "Memetakan koordinat tujuan...")
+                is ZoneCheckResult.Outside -> Pair(
+                    Verdict.FAIL,
+                    "Tujuan di luar radius whitelist (${formatMeters(res.distanceM)})"
+                )
+                is ZoneCheckResult.Unresolved -> {
+                    if (kwWhitelistActive) Pair(Verdict.FAIL, "Tujuan tidak ada di whitelist")
+                    else Pair(Verdict.UNKNOWN, "Koordinat tujuan belum ditemukan")
+                }
+            }
+        }
+
+        return Pair(Verdict.FAIL, "Tujuan tidak ada di whitelist")
     }
 
     fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
@@ -98,8 +154,12 @@ object OrderFilterEngine {
         check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
         check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
         check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
-        check(isAddressAllowed(o.destinationText, s), "Tujuan tidak ada di whitelist", "Alamat tujuan tidak terbaca")
-        check(isAddressNotBlacklisted(o.destinationText, s), "Tujuan masuk blacklist", "Alamat tujuan tidak terbaca")
+
+        val bl = evaluateDestinationBlacklist(o.destinationText, s)
+        check(bl.first, bl.second.ifEmpty { "Tujuan masuk blacklist" }, bl.second.ifEmpty { "Alamat tujuan tidak terbaca" })
+
+        val wl = evaluateDestinationWhitelistOrHome(o.destinationText, s)
+        check(wl.first, wl.second.ifEmpty { "Tujuan tidak memenuhi zona" }, wl.second.ifEmpty { "Alamat tujuan tidak terbaca" })
 
         return when {
             fails.isNotEmpty() -> Decision(OrderStatus.REJECTED, fails.joinToString("; "))

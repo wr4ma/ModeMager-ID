@@ -115,11 +115,11 @@ fun AppRoot(vm: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(320)
+            delay(1250)
             showSplash = false
         }
     }
-    Crossfade(targetState = showSplash, animationSpec = tween(150), label = "splash") { splash ->
+    Crossfade(targetState = showSplash, animationSpec = tween(220), label = "splash") { splash ->
         if (splash) SplashScreen() else MainApp(vm)
     }
 }

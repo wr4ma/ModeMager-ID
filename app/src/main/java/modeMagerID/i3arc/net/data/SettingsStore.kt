@@ -33,6 +33,10 @@ object SettingsStore {
             addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             addressBlacklistFilter = p.getBoolean("addressBlacklistFilter", d.addressBlacklistFilter),
             addressBlacklist = p.getString("addressBlacklist", d.addressBlacklist) ?: d.addressBlacklist,
+            mapWhitelist = MapZone.fromJson(p.getString("mapWhitelist", null), 3000),
+            mapBlacklist = MapZone.fromJson(p.getString("mapBlacklist", null), 1500),
+            homeZone = MapZone.fromJson(p.getString("homeZone", null), 2500),
+            homeModeActive = p.getBoolean("homeModeActive", d.homeModeActive),
             floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
             debugMode = p.getBoolean("debugMode", d.debugMode)
         )
@@ -67,6 +71,10 @@ object SettingsStore {
             .putString("addressKeyword", s.addressKeyword)
             .putBoolean("addressBlacklistFilter", s.addressBlacklistFilter)
             .putString("addressBlacklist", s.addressBlacklist)
+            .putString("mapWhitelist", s.mapWhitelist.toJson())
+            .putString("mapBlacklist", s.mapBlacklist.toJson())
+            .putString("homeZone", s.homeZone.toJson())
+            .putBoolean("homeModeActive", s.homeModeActive)
             .putBoolean("floatingPanel", s.floatingPanel)
             .putBoolean("debugMode", s.debugMode)
             .apply()

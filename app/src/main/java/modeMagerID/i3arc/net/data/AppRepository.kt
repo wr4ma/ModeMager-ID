@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import modeMagerID.i3arc.net.filter.GeoRadiusMatcher
 import modeMagerID.i3arc.net.update.AppUpdateManager
 
 object AppRepository {
@@ -39,6 +40,7 @@ object AppRepository {
         if (initialized) return
         val app = context.applicationContext
         appContext = app
+        GeoRadiusMatcher.init(app)
         settings = SettingsStore.load(app)
         monitoring = SettingsStore.loadMonitoring(app)
         AppUpdateManager.startBackgroundChecker(app)
@@ -48,6 +50,21 @@ object AppRepository {
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         settings = transform(settings)
         appContext?.let { SettingsStore.save(it, settings) }
+    }
+
+    fun toggleHomeMode(): Boolean {
+        val current = settings
+        if (!current.homeModeActive && !current.homeZone.configured) {
+            return false
+        }
+        val next = !current.homeModeActive
+        updateSettings { st ->
+            st.copy(
+                homeModeActive = next,
+                homeZone = st.homeZone.copy(enabled = next)
+            )
+        }
+        return true
     }
 
     fun resetSettings() {
