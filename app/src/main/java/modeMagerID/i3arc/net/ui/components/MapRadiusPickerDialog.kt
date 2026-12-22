@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -44,8 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +74,7 @@ fun MapRadiusPickerDialog(
 ) {
     val c = ModeTheme.colors
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
     var lat by remember { mutableDoubleStateOf(initialZone.lat) }
@@ -92,6 +97,24 @@ fun MapRadiusPickerDialog(
             "if(window.updateZone){window.updateZone($newLat,$newLng,$newRadius,$recenter);}",
             null
         )
+    }
+
+    fun runSearch() {
+        val q = searchQuery.trim()
+        if (q.isEmpty() || isSearching) return
+        focusManager.clearFocus()
+        scope.launch {
+            isSearching = true
+            val found = GeoRadiusMatcher.searchLocation(context, q, lat, lng)
+            isSearching = false
+            if (found != null) {
+                lat = found.first.lat
+                lng = found.first.lng
+                pushToMap(lat, lng, radiusM, recenter = true)
+            } else {
+                Toast.makeText(context, "Lokasi tidak ditemukan", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     val locationLauncher = rememberLauncherForActivityResult(
@@ -202,6 +225,8 @@ fun MapRadiusPickerDialog(
                     onValueChange = { searchQuery = it.take(80) },
                     placeholder = { Text("Cari jalan / kecamatan...", fontSize = 12.sp) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
                     shape = RoundedCornerShape(6.dp),
                     colors = fieldColors(),
                     modifier = Modifier.weight(1f)
@@ -211,20 +236,7 @@ fun MapRadiusPickerDialog(
                         .clip(RoundedCornerShape(6.dp))
                         .background(c.surface2)
                         .border(1.dp, c.border, RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isSearching && searchQuery.isNotBlank()) {
-                            scope.launch {
-                                isSearching = true
-                                val found = GeoRadiusMatcher.searchLocation(context, searchQuery, lat, lng)
-                                isSearching = false
-                                if (found != null) {
-                                    lat = found.first.lat
-                                    lng = found.first.lng
-                                    pushToMap(lat, lng, radiusM, recenter = true)
-                                } else {
-                                    Toast.makeText(context, "Lokasi tidak ditemukan", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
+                        .clickable(enabled = !isSearching && searchQuery.isNotBlank()) { runSearch() }
                         .padding(horizontal = 12.dp, vertical = 14.dp)
                 ) {
                     Text(
@@ -249,16 +261,26 @@ fun MapRadiusPickerDialog(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.cacheMode = WebSettings.LOAD_DEFAULT
+                            setBackgroundColor(0xFF080D0B.toInt())
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                userAgentString =
+                                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36 ModeMagerID/1.3"
+                            }
                             webChromeClient = WebChromeClient()
                             addJavascriptInterface(
                                 object {
                                     @JavascriptInterface
                                     fun onPinMoved(newLat: Double, newLng: Double) {
-                                        lat = newLat
-                                        lng = newLng
+                                        post {
+                                            lat = newLat
+                                            lng = newLng
+                                        }
                                     }
                                 },
                                 "AndroidBridge"
@@ -270,7 +292,7 @@ fun MapRadiusPickerDialog(
                                 }
                             }
                             loadDataWithBaseURL(
-                                "https://modemager.local/",
+                                "https://wr4ma.my.id/",
                                 buildLeafletHtml(lat, lng, radiusM, zoneType.hexColor),
                                 "text/html",
                                 "UTF-8",
@@ -417,12 +439,16 @@ private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: S
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #080d0b; }
-  .leaflet-tile-pane { filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(92%); }
   .leaflet-control-attribution { display: none !important; }
+  .pin-dot {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: $hexColor; border: 2px solid #060908;
+    box-shadow: 0 0 10px $hexColor;
+  }
   #fallback {
     display: none; width: 100%; height: 100%; color: #00F0FF;
     font-family: monospace; font-size: 12px; align-items: center; justify-content: center;
@@ -440,18 +466,42 @@ private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: S
   var initLng = $lng;
   var initRad = $radiusM;
   var zoneColor = "$hexColor";
-  var map, marker, circle;
+  var map, marker, circle, activeLayer;
+
+  function showFallback() {
+    document.getElementById('map').style.display = 'none';
+    document.getElementById('fallback').style.display = 'flex';
+  }
+
+  function createTileLayer() {
+    var tileErrors = 0;
+    var switched = false;
+    var carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd',
+      maxZoom: 19
+    });
+    var osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19
+    });
+    carto.on('tileerror', function() {
+      tileErrors++;
+      if (tileErrors >= 4 && !switched && map) {
+        switched = true;
+        map.removeLayer(carto);
+        osm.addTo(map);
+      }
+    });
+    return carto;
+  }
 
   function initMap() {
     if (typeof L === 'undefined') {
-      document.getElementById('map').style.display = 'none';
-      document.getElementById('fallback').style.display = 'flex';
+      showFallback();
       return;
     }
-    map = L.map('map', { zoomControl: false }).setView([initLat, initLng], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(map);
+    map = L.map('map', { zoomControl: false, attributionControl: false }).setView([initLat, initLng], 13);
+    activeLayer = createTileLayer();
+    activeLayer.addTo(map);
 
     circle = L.circle([initLat, initLng], {
       color: zoneColor,
@@ -461,7 +511,14 @@ private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: S
       radius: initRad
     }).addTo(map);
 
-    marker = L.marker([initLat, initLng], { draggable: true }).addTo(map);
+    var pinIcon = L.divIcon({
+      className: '',
+      html: '<div class="pin-dot"></div>',
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+
+    marker = L.marker([initLat, initLng], { draggable: true, icon: pinIcon }).addTo(map);
     marker.on('dragend', function() {
       var pos = marker.getLatLng();
       circle.setLatLng(pos);
@@ -477,10 +534,14 @@ private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: S
         AndroidBridge.onPinMoved(e.latlng.lat, e.latlng.lng);
       }
     });
+
+    setTimeout(function() { if (map) map.invalidateSize(true); }, 150);
+    setTimeout(function() { if (map) map.invalidateSize(true); }, 500);
   }
 
   window.updateZone = function(newLat, newLng, newRad, recenter) {
     if (!map || !marker || !circle) return;
+    map.invalidateSize(false);
     var ll = L.latLng(newLat, newLng);
     marker.setLatLng(ll);
     circle.setLatLng(ll);
@@ -491,7 +552,15 @@ private fun buildLeafletHtml(lat: Double, lng: Double, radiusM: Int, hexColor: S
     }
   };
 
-  initMap();
+  window.addEventListener('resize', function() {
+    if (map) map.invalidateSize(true);
+  });
+
+  if (document.readyState === 'complete') {
+    initMap();
+  } else {
+    window.addEventListener('load', initMap);
+  }
 </script>
 </body>
 </html>

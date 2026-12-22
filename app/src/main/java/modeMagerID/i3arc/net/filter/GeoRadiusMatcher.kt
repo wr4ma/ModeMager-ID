@@ -3,6 +3,9 @@ package modeMagerID.i3arc.net.filter
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.asin
@@ -16,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import modeMagerID.i3arc.net.data.MapZone
+import org.json.JSONArray
 import org.json.JSONObject
 
 sealed class ZoneCheckResult {
@@ -106,9 +110,6 @@ object GeoRadiusMatcher {
 
     @Suppress("DEPRECATION")
     private fun geocodeAddressSync(context: Context, rawAddress: String, zone: MapZone): GeoPoint? {
-        if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context, Locale("id", "ID"))
-
         val hint = zone.cityHint.trim()
         val queries = ArrayList<String>()
         if (hint.isNotEmpty() && !rawAddress.contains(hint, ignoreCase = true)) {
@@ -116,22 +117,26 @@ object GeoRadiusMatcher {
         }
         queries.add("$rawAddress, Indonesia")
 
-        for (q in queries) {
-            val list: List<Address> = try {
-                geocoder.getFromLocationName(q, 5) ?: emptyList()
-            } catch (_: Exception) {
-                emptyList()
-            }
-            if (list.isNotEmpty()) {
-                val best = list.minByOrNull { addr ->
-                    haversineMeters(addr.latitude, addr.longitude, zone.lat, zone.lng)
+        if (Geocoder.isPresent()) {
+            val geocoder = Geocoder(context, Locale("id", "ID"))
+            for (q in queries) {
+                val list: List<Address> = try {
+                    geocoder.getFromLocationName(q, 5) ?: emptyList()
+                } catch (_: Exception) {
+                    emptyList()
                 }
-                if (best != null) {
-                    return GeoPoint(best.latitude, best.longitude)
+                if (list.isNotEmpty()) {
+                    val best = list.minByOrNull { addr ->
+                        haversineMeters(addr.latitude, addr.longitude, zone.lat, zone.lng)
+                    }
+                    if (best != null) {
+                        return GeoPoint(best.latitude, best.longitude)
+                    }
                 }
             }
         }
-        return null
+
+        return searchNominatim(queries.first(), zone.lat, zone.lng)?.first
     }
 
     @Suppress("DEPRECATION")
@@ -142,16 +147,61 @@ object GeoRadiusMatcher {
         biasLng: Double
     ): Pair<GeoPoint, String>? = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.isEmpty() || !Geocoder.isPresent()) return@withContext null
-        try {
-            val geocoder = Geocoder(context, Locale("id", "ID"))
-            val fullQuery = if (clean.contains("indonesia", ignoreCase = true)) clean else "$clean, Indonesia"
-            val results = geocoder.getFromLocationName(fullQuery, 5) ?: return@withContext null
-            val best = results.minByOrNull {
-                haversineMeters(it.latitude, it.longitude, biasLat, biasLng)
-            } ?: return@withContext null
-            val label = formatAddressLabel(best, clean)
-            Pair(GeoPoint(best.latitude, best.longitude), label)
+        if (clean.isEmpty()) return@withContext null
+        val fullQuery = if (clean.contains("indonesia", ignoreCase = true)) clean else "$clean, Indonesia"
+
+        if (Geocoder.isPresent()) {
+            try {
+                val geocoder = Geocoder(context, Locale("id", "ID"))
+                val results = geocoder.getFromLocationName(fullQuery, 5)
+                if (!results.isNullOrEmpty()) {
+                    val best = results.minByOrNull {
+                        haversineMeters(it.latitude, it.longitude, biasLat, biasLng)
+                    }
+                    if (best != null) {
+                        val label = formatAddressLabel(best, clean)
+                        return@withContext Pair(GeoPoint(best.latitude, best.longitude), label)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        searchNominatim(fullQuery, biasLat, biasLng)
+    }
+
+    private fun searchNominatim(query: String, biasLat: Double, biasLng: Double): Pair<GeoPoint, String>? {
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val url = URL("https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=5&countrycodes=id")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                setRequestProperty("User-Agent", "ModeMagerID/1.3 (Android)")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(body)
+            if (arr.length() == 0) return null
+            var bestPoint: GeoPoint? = null
+            var bestLabel = query
+            var bestDist = Double.MAX_VALUE
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+                val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+                val dist = haversineMeters(lat, lon, biasLat, biasLng)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestPoint = GeoPoint(lat, lon)
+                    bestLabel = obj.optString("display_name", query)
+                        .split(",")
+                        .take(3)
+                        .joinToString(",")
+                        .trim()
+                }
+            }
+            bestPoint?.let { Pair(it, bestLabel) }
         } catch (_: Exception) {
             null
         }
