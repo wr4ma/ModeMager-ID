@@ -2,7 +2,6 @@ package modeMagerID.i3arc.net.ui.dashboard
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -57,7 +56,6 @@ import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
 import modeMagerID.i3arc.net.ui.components.StatusChip
-import modeMagerID.i3arc.net.ui.components.StatusPill
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
@@ -98,35 +96,17 @@ fun DashboardScreen(
         ) {
             // Header
             item(key = "header") {
-                val pillColor by animateColorAsState(
-                    targetValue = when {
-                        !connected -> c.error
-                        vm.monitoring -> c.success
-                        else -> c.textSecondary
-                    },
-                    animationSpec = tween(160),
-                    label = "pillColor"
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ModeMager",
-                            color = c.accent,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(text = "inDrive Assistant · v" + versionName, color = c.textSecondary, fontSize = 12.sp)
-                    }
-                    StatusPill(
-                        text = when {
-                            !connected -> "Service mati"
-                            vm.monitoring -> "Monitoring ON"
-                            else -> "Monitoring OFF"
-                        },
-                        color = pillColor
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "ModeMager",
+                        color = c.accent,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "inDrive Assistant · v" + versionName,
+                        color = c.textSecondary,
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -383,7 +363,7 @@ fun DashboardScreen(
                 }
             }
 
-            // Node Inspector (terisolasi agar pembaruan dump tidak me-recompose Dashboard)
+            // Node Inspector
             item(key = "inspector") {
                 NodeInspectorCard(connected = connected)
             }

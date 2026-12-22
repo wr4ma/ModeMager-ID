@@ -2,10 +2,6 @@ package modeMagerID.i3arc.net.accessibility
 
 /**
  * Menentukan teks ALAMAT TUJUAN dari node-node sebuah order.
- *
- * Aturan: kumpulkan node yang "mirip alamat" (teks cukup panjang, bukan harga/jarak/rating/tombol),
- * lalu ambil yang posisinya PALING BAWAH di layar. Di kartu order inDrive, alamat jemput tampil di
- * atas alamat tujuan.
  */
 object AddressExtractor {
 

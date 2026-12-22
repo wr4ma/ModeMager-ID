@@ -25,6 +25,7 @@ import modeMagerID.i3arc.net.data.OrderType
 import modeMagerID.i3arc.net.filter.OrderFilterEngine
 import modeMagerID.i3arc.net.filter.ScreenOrder
 import modeMagerID.i3arc.net.service.FloatingPanel
+import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
@@ -129,7 +130,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (event == null) return
         if (event.packageName?.toString() != INDRIVE_PACKAGE) return
         val type = event.eventType
-        // Ketika jendela popup/modal order baru muncul, proses seketika tanpa jeda.
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
         ) {
@@ -157,10 +157,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /**
-     * Kumpulkan semua jendela inDrive yang diurutkan dari yang paling depan/aktif ke belakang,
-     * sehingga jendela detail/lelang yang muncul sebagai modal/dialog selalu diprioritaskan.
-     */
     private fun findInDriveRoots(): List<AccessibilityNodeInfo> {
         val winList = try {
             windows.filter { it.root?.packageName?.toString() == INDRIVE_PACKAGE }
@@ -193,14 +189,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val s = AppRepository.settings
         val dm = resources.displayMetrics
 
-        // 1) PRIORITAS: order (jendela detail/lelang maupun daftar).
         if (AppRepository.monitoring) {
             var handledAny = false
             var needsRetry = false
             var onDetailWindow = false
 
-            // Periksa tiap jendela inDrive secara terpisah agar jendela popup order tidak tercampur
-            // dengan daftar order di layar belakang.
+            val allItems = ArrayList<NodeItem>()
+            for (r in roots) {
+                NodeReader.collect(r, allItems, dm.widthPixels, dm.heightPixels)
+            }
+
             for (r in roots) {
                 val windowItems = ArrayList<NodeItem>()
                 NodeReader.collect(r, windowItems, dm.widthPixels, dm.heightPixels)
@@ -213,18 +211,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 if (acceptBtn != null) {
                     handledAny = true
                     onDetailWindow = true
-                    needsRetry = handleDetail(windowItems, texts, acceptBtn, type, s)
+                    needsRetry = handleDetail(windowItems, allItems, texts, acceptBtn, type, s)
                     break
                 }
             }
 
             if (!onDetailWindow) {
-                val all = ArrayList<NodeItem>()
-                for (r in roots) {
-                    NodeReader.collect(r, all, dm.widthPixels, dm.heightPixels)
-                }
-                val type = detectType(all.map { it.text })
-                val listResult = handleList(all, type, s)
+                val type = detectType(allItems.map { it.text })
+                val listResult = handleList(allItems, type, s)
                 handledAny = listResult.first
                 needsRetry = listResult.second
             }
@@ -242,17 +236,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2) Dump Node Inspector ringan hanya bila diperlukan.
         if (now - lastDumpAt > DUMP_INTERVAL_MS) {
             lastDumpAt = now
             AppRepository.updateDump(NodeReader.dump(roots[0]))
         }
     }
 
-    /**
-     * Cari tombol terima order pada layar detail/jendela lelang.
-     * Mendukung tombol tunggal maupun container clickable yang membungkus label + nominal harga.
-     */
     private fun findAcceptButton(items: List<NodeItem>): NodeItem? {
         for (item in items) {
             if (OrderParser.isAcceptButtonText(item.text)) {
@@ -294,9 +283,28 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Evaluasi keputusan filter termasuk penegakan ketat filter jarak. */
+    private fun evaluateOrder(order: ScreenOrder, s: AppSettings): Pair<OrderStatus, String> {
+        if (s.distanceFilter) {
+            val dist = order.pickupDistanceM
+            if (dist == null) {
+                return Pair(OrderStatus.UNREADABLE, "Filter jarak aktif, jarak jemput tidak terbaca")
+            }
+            if (dist > s.maxDistanceM) {
+                return Pair(
+                    OrderStatus.REJECTED,
+                    "Jarak " + formatMeters(dist) + " melebihi batas " + formatMeters(s.maxDistanceM)
+                )
+            }
+        }
+        val decision = OrderFilterEngine.shouldProcessOrder(order, s)
+        return Pair(decision.status, decision.reason)
+    }
+
     // Layar detail / jendela lelangan order.
     private fun handleDetail(
-        all: List<NodeItem>,
+        windowItems: List<NodeItem>,
+        allItems: List<NodeItem>,
         texts: List<String>,
         button: NodeItem,
         type: OrderType,
@@ -306,24 +314,29 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             .mapNotNull { OrderParser.parsePriceRp(it) }
         val price = OrderParser.parsePriceRp(button.text) ?: standalonePrices.firstOrNull()
 
-        val distance = texts.firstNotNullOfOrNull {
-            if (OrderParser.isPickupDistanceText(it)) OrderParser.parseDistanceM(it) else null
-        }
-        val rating = OrderParser.parseRating(texts.joinToString(" "))
+        // Cari jarak di jendela popup terlebih dahulu, fallback ke seluruh jendela inDrive jika terpisah.
+        val distance = OrderParser.findPickupDistanceM(windowItems)
+            ?: OrderParser.findPickupDistanceM(allItems)
 
-        val destination = AddressExtractor.destination(all, button.bounds.top)
+        val rating = OrderParser.parseRating(texts.joinToString(" "))
+            ?: OrderParser.parseRating(allItems.joinToString(" ") { it.text })
+
+        val destination = AddressExtractor.destination(windowItems, button.bounds.top).ifBlank {
+            AddressExtractor.destination(allItems, button.bounds.top)
+        }
         val order = ScreenOrder(
             price, distance, rating?.first, rating?.second, type, texts.joinToString(" "),
             destinationText = destination
         )
-        val decision = OrderFilterEngine.shouldProcessOrder(order, s)
+        val eval = evaluateOrder(order, s)
+        val status = eval.first
+        var reason = eval.second
         val sig = signature(order)
-        var reason = decision.reason
-        var needsRetry = decision.status == OrderStatus.UNREADABLE
+        var needsRetry = status == OrderStatus.UNREADABLE
 
-        if (decision.status == OrderStatus.PASSED) {
+        if (status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
-                val offer = findHighestOffer(all, price)
+                val offer = findHighestOffer(windowItems, price)
                 if (offer == null) {
                     reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
                     needsRetry = true
@@ -363,11 +376,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
             }
         }
-        record(sig, order, decision.status, reason + destinationNote(order, s))
+        record(sig, order, status, reason + destinationNote(order, s))
         return needsRetry
     }
 
-    // Cari tombol harga tawaran tertinggi (di bawah "Tawarkan ongkos Anda").
     private fun findHighestOffer(all: List<NodeItem>, primary: Int?): NodeItem? {
         val header = all.firstOrNull {
             it.text.contains("Tawarkan ongkos", ignoreCase = true) ||
@@ -387,32 +399,39 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     // Layar daftar order.
     private fun handleList(all: List<NodeItem>, type: OrderType, s: AppSettings): Pair<Boolean, Boolean> {
-        val distanceItems = all.filter { OrderParser.isPickupDistanceText(it.text) }
+        val explicitItems = all.filter { OrderParser.isExplicitPickupDistance(it.text) }
+        val distanceItems = explicitItems.ifEmpty {
+            all.filter { OrderParser.isPickupDistanceText(it.text) }
+        }
         if (distanceItems.isEmpty()) return Pair(false, false)
 
+        val useExplicitSplit = explicitItems.isNotEmpty()
         var clickedOne = false
         var needsRetry = false
         for (d in distanceItems) {
             if (clickedOne) break
 
-            val row = rowInfo(d.node)
+            val row = rowInfo(d.node, useExplicitSplit)
             val rowTexts = row.texts
             val rowBounds = row.bounds
             val price = rowTexts.firstNotNullOfOrNull {
                 if (OrderParser.isPriceText(it)) OrderParser.parsePriceRp(it) else null
             }
             val rating = OrderParser.parseRating(rowTexts.joinToString(" "))
-            val distance = OrderParser.parseDistanceM(d.text)
+            val distance = OrderParser.findPickupDistanceM(row.items) ?: OrderParser.parseDistanceM(d.text)
 
             val order = ScreenOrder(
                 price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "),
                 destinationText = AddressExtractor.destination(row.items)
             )
-            val decision = OrderFilterEngine.shouldProcessOrder(order, s)
+            val eval = evaluateOrder(order, s)
+            val status = eval.first
+            var reason = eval.second
             val sig = signature(order)
-            var reason = decision.reason
 
-            if (decision.status == OrderStatus.PASSED) {
+            if (status == OrderStatus.UNREADABLE) {
+                needsRetry = true
+            } else if (status == OrderStatus.PASSED) {
                 val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
                     findAcceptButton(row.items)
                 } else {
@@ -437,16 +456,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 } else if (gate.first == 1) {
                     needsRetry = true
                 }
-            } else if (decision.status == OrderStatus.REJECTED && s.autoSkipOrder) {
+            } else if (status == OrderStatus.REJECTED && s.autoSkipOrder) {
                 if (rowBounds != null && canSkip("skip|" + sig)) {
                     reason = if (swipeRight(rowBounds)) {
-                        decision.reason + " (order di-skip otomatis)"
+                        reason + " (order di-skip otomatis)"
                     } else {
-                        decision.reason + " (skip otomatis gagal)"
+                        reason + " (skip otomatis gagal)"
                     }
                 }
             }
-            record(sig, order, decision.status, reason + destinationNote(order, s))
+            record(sig, order, status, reason + destinationNote(order, s))
         }
         return Pair(true, needsRetry)
     }
@@ -458,14 +477,19 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val containerNode: AccessibilityNodeInfo
     )
 
-    private fun rowInfo(start: AccessibilityNodeInfo): RowData {
+    private fun rowInfo(start: AccessibilityNodeInfo, useExplicitSplit: Boolean): RowData {
         var bestTexts = NodeReader.subtreeTexts(start)
         var bestNode: AccessibilityNodeInfo = start
         var cur = start.parent
         var up = 0
         while (cur != null && up < 8) {
             val t = NodeReader.subtreeTexts(cur)
-            if (t.count { OrderParser.isPickupDistanceText(it) } > 1) break
+            val distCount = if (useExplicitSplit) {
+                t.count { OrderParser.isExplicitPickupDistance(it) }
+            } else {
+                t.count { OrderParser.isPickupDistanceText(it) }
+            }
+            if (distCount > 1) break
             bestTexts = t
             bestNode = cur
             cur = cur.parent
@@ -489,10 +513,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun signature(o: ScreenOrder): String =
         "" + o.priceRp + "|" + o.pickupDistanceM + "|" + o.rating + "|" + o.reviews
 
-    /**
-     * Mengembalikan Pair(status, attemptCount):
-     * status: 0 = boleh klik sekarang, 1 = masih jeda, 2 = batas percobaan habis.
-     */
     private fun clickGate(key: String, cooldownMs: Long, maxAttempts: Int): Pair<Int, Int> {
         val now = SystemClock.elapsedRealtime()
         if (clickStates.size > 200) clickStates.clear()
@@ -552,10 +572,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         )
     }
 
-    /**
-     * Klik elemen menggunakan ACTION_CLICK, atau langsung tap fisik (dispatchGesture)
-     * jika forceGesture = true atau jika ACTION_CLICK tidak tersedia/gagal.
-     */
     private fun clickNode(
         node: AccessibilityNodeInfo,
         fallbackBounds: Rect? = null,

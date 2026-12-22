@@ -2,14 +2,18 @@ package modeMagerID.i3arc.net.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,12 +27,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -39,7 +47,7 @@ import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
 import modeMagerID.i3arc.net.ui.components.SegmentedControl
-import modeMagerID.i3arc.net.ui.components.StatusLine
+import modeMagerID.i3arc.net.ui.components.StatusDot
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.ui.theme.ThemeMode
@@ -59,11 +67,9 @@ import modeMagerID.i3arc.net.util.openOverlaySettings
 import modeMagerID.i3arc.net.util.requestIgnoreBatteryOptimizations
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
-private const val APP_NAME = "ModeMager - Indrive"
+private const val APP_NAME = "ModeMager"
 private const val APP_DEVELOPER = "wr4ma"
 private const val APP_VERSION = "1.3.20"
-private const val APP_DESCRIPTION =
-    "Aplikasi pendamping untuk membantu pengguna memantau dan menyaring informasi permintaan order berdasarkan kriteria yang ditentukan."
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
@@ -81,38 +87,44 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val updateState by AppUpdateManager.state.collectAsState()
 
+    val installedVer = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: APP_VERSION
+        } catch (_: Exception) {
+            APP_VERSION
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = "Pengaturan",
             color = c.accent,
-            fontSize = 24.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold
         )
 
-        // Tema
-        AppCard {
-            SectionTitle("Tema")
-            Spacer(Modifier.height(10.dp))
+        // 1. Tampilan & Panel
+        AppCard(padding = 12.dp) {
+            SectionTitle("Tampilan")
+            Spacer(Modifier.height(8.dp))
             val modes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
             SegmentedControl(
                 options = listOf("Dark", "Light", "System"),
                 selected = modes.indexOf(s.themeMode).coerceAtLeast(0),
                 onSelect = { i -> vm.updateSettings { st -> st.copy(themeMode = modes[i]) } }
             )
-        }
-
-        // Panel melayang
-        AppCard {
-            SectionTitle("Panel melayang")
+            Spacer(Modifier.height(8.dp))
+            LineDivider()
+            Spacer(Modifier.height(2.dp))
             ToggleRow(
-                title = "Tampilkan panel melayang",
-                subtitle = "Kontrol cepat START/STOP & filter aktif di atas inDrive",
+                title = "Panel melayang",
+                subtitle = "Kontrol cepat di atas inDrive",
                 checked = s.floatingPanel,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
@@ -121,178 +133,161 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // Izin
-        AppCard {
+        // 2. Izin (ringkas 1 baris per izin)
+        AppCard(padding = 12.dp) {
             SectionTitle("Izin")
-            Spacer(Modifier.height(10.dp))
-            StatusLine("Accessibility Service", accessibilityOn, "Aktif", "Belum aktif")
             Spacer(Modifier.height(6.dp))
-            SecondaryButton(
-                text = "Buka pengaturan Aksesibilitas",
-                onClick = { openAccessibilitySettings(context) },
-                modifier = Modifier.fillMaxWidth()
+            CompactActionRow(
+                label = "Aksesibilitas",
+                ok = accessibilityOn,
+                statusText = if (accessibilityOn) "Aktif" else "Mati",
+                buttonText = "Atur",
+                onClick = { openAccessibilitySettings(context) }
             )
-            Spacer(Modifier.height(12.dp))
             LineDivider()
-            Spacer(Modifier.height(12.dp))
-            StatusLine("Tampil di atas aplikasi lain", overlayOn, "Diizinkan", "Belum diizinkan")
-            Spacer(Modifier.height(6.dp))
-            SecondaryButton(
-                text = "Buka pengaturan Overlay",
-                onClick = { openOverlaySettings(context) },
-                modifier = Modifier.fillMaxWidth()
+            CompactActionRow(
+                label = "Tampil di atas app",
+                ok = overlayOn,
+                statusText = if (overlayOn) "Aktif" else "Mati",
+                buttonText = "Atur",
+                onClick = { openOverlaySettings(context) }
             )
-            Spacer(Modifier.height(12.dp))
             LineDivider()
-            Spacer(Modifier.height(12.dp))
-            StatusLine("Bebas optimasi baterai", batteryOk, "Aktif", "Belum aktif")
-            Spacer(Modifier.height(6.dp))
-            SecondaryButton(
-                text = "Minta pengecualian baterai",
-                onClick = { requestIgnoreBatteryOptimizations(context) },
-                modifier = Modifier.fillMaxWidth()
+            CompactActionRow(
+                label = "Bebas baterai",
+                ok = batteryOk,
+                statusText = if (batteryOk) "Aktif" else "Mati",
+                buttonText = "Atur",
+                onClick = { requestIgnoreBatteryOptimizations(context) }
             )
         }
 
-        // Anti-mati
-        AppCard {
-            SectionTitle(if (miui) "Anti-mati (Xiaomi / MIUI / HyperOS)" else "Anti-mati")
-            Spacer(Modifier.height(6.dp))
+        // 3. Anti-mati (ringkas & langsung ke tombol pintas)
+        AppCard(padding = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle(if (miui) "Anti-mati (MIUI / HyperOS)" else "Anti-mati")
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = if (secureOk) "Auto-heal siap" else "Opsional",
+                    color = if (secureOk) c.success else c.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = "Saat aplikasi di-swipe dari Recent Apps, MIUI melakukan force-stop dan Android otomatis mematikan Accessibility Service. " +
-                    "Agar tidak perlu install ulang, lakukan langkah berikut:",
+                text = "Kunci app di Recent Apps & aktifkan izin latar belakang agar service tidak mati.",
                 color = c.textSecondary,
-                fontSize = 12.sp
+                fontSize = 11.sp
             )
-            Spacer(Modifier.height(10.dp))
 
             if (miui) {
-                Step("1", "Autostart: aktifkan untuk ModeMager")
-                SecondaryButton(
-                    text = "Buka Autostart",
-                    onClick = { openMiuiAutostart(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Spacer(Modifier.height(8.dp))
-                Step("2", "Hemat baterai: pilih \"Tanpa batasan\"")
-                SecondaryButton(
-                    text = "Buka Hemat Baterai",
-                    onClick = { openMiuiBatteryConfig(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Step("3", "Izin lain: \"Tampilkan di layar kunci\" dan \"Tampilkan pop-up saat di latar belakang\"")
-                SecondaryButton(
-                    text = "Buka Izin Aplikasi",
-                    onClick = { openMiuiPermissionEditor(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar \"Clear all\" tidak mematikannya")
-                Spacer(Modifier.height(8.dp))
-                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > \"Izinkan pengaturan terbatas\"")
-                SecondaryButton(
-                    text = "Buka Info Aplikasi",
-                    onClick = { openAppDetails(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-                LineDivider()
-                Spacer(Modifier.height(12.dp))
-            }
-
-            StatusLine("Auto-pulihkan service", secureOk, "Siap", "Belum diaktifkan")
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Opsional tapi paling ampuh: beri izin sekali lewat komputer (USB debugging). " +
-                    "Setelah itu service dinyalakan lagi otomatis setiap ModeMager dibuka, tanpa ke Pengaturan.",
-                color = c.textSecondary,
-                fontSize = 12.sp
-            )
-            if (!secureOk) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = adbGrantCommand(context),
-                    color = c.textPrimary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surface2, RoundedCornerShape(10.dp))
-                        .padding(10.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = "Salin perintah adb",
-                    onClick = {
-                        clipboard.setText(AnnotatedString(adbGrantCommand(context)))
-                        Toast.makeText(context, "Perintah disalin", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        // Privasi
-        AppCard {
-            SectionTitle("Privasi")
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Accessibility Service dipakai hanya untuk membaca teks di layar inDrive (harga, jarak, rating) agar bisa disaring. Overlay dipakai untuk panel melayang. Semua data tersimpan di perangkat ini. Tidak ada data yang dikirim ke server, tidak ada akun yang disimpan, dan inDrive tidak dimodifikasi.",
-                color = c.textSecondary,
-                fontSize = 12.sp
-            )
-        }
-
-        // Reset
-        AppCard {
-            SectionTitle("Konfigurasi")
-            Spacer(Modifier.height(8.dp))
-            SecondaryButton(
-                text = "Reset konfigurasi",
-                onClick = { confirmReset = true },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // About
-        AppCard {
-            SectionTitle("Tentang aplikasi")
-            Spacer(Modifier.height(10.dp))
-            InfoLine("Nama", APP_NAME)
-            InfoLine("Developer", APP_DEVELOPER)
-            val installedVer = remember {
-                try {
-                    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: APP_VERSION
-                } catch (_: Exception) {
-                    APP_VERSION
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniChipButton(
+                        text = "Autostart",
+                        onClick = { openMiuiAutostart(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniChipButton(
+                        text = "Hemat Baterai",
+                        onClick = { openMiuiBatteryConfig(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniChipButton(
+                        text = "Izin Pop-up",
+                        onClick = { openMiuiPermissionEditor(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniChipButton(
+                        text = "Info Aplikasi",
+                        onClick = { openAppDetails(context) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
-            InfoLine("Versi", installedVer)
-            InfoLine("Status update", updateState.statusText)
+
             Spacer(Modifier.height(8.dp))
-            if (updateState.hasUpdate) {
-                PrimaryButton(
-                    text = "Update ke v${updateState.latestVersion}",
-                    onClick = { AppUpdateManager.openDialog() },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                SecondaryButton(
-                    text = if (updateState.isChecking) "Memeriksa pembaruan..." else "Cek Update",
-                    enabled = !updateState.isChecking,
-                    onClick = {
-                        scope.launch {
-                            AppUpdateManager.checkForUpdate(context, manual = true)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
+            LineDivider()
+            Spacer(Modifier.height(6.dp))
+            CompactActionRow(
+                label = "Auto-pulihkan (ADB)",
+                ok = secureOk,
+                statusText = if (secureOk) "Siap" else "Belum",
+                buttonText = if (secureOk) "Tersalin" else "Salin ADB",
+                onClick = {
+                    clipboard.setText(AnnotatedString(adbGrantCommand(context)))
+                    Toast.makeText(context, "Perintah ADB disalin", Toast.LENGTH_SHORT).show()
+                }
+            )
+            if (!secureOk) {
+                Text(
+                    text = adbGrantCommand(context),
+                    color = c.textSecondary,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surface2, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(text = APP_DESCRIPTION, color = c.textSecondary, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(6.dp))
+
+        // 4. Aplikasi & Reset
+        AppCard(padding = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    SectionTitle("$APP_NAME · v$installedVer")
+                    Text(
+                        text = "by $APP_DEVELOPER · ${updateState.statusText}",
+                        color = c.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (updateState.hasUpdate) {
+                    PrimaryButton(
+                        text = "Update v${updateState.latestVersion}",
+                        onClick = { AppUpdateManager.openDialog() },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    SecondaryButton(
+                        text = if (updateState.isChecking) "Mengecek..." else "Cek Update",
+                        enabled = !updateState.isChecking,
+                        onClick = {
+                            scope.launch {
+                                AppUpdateManager.checkForUpdate(context, manual = true)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                SecondaryButton(
+                    text = "Reset Filter",
+                    onClick = { confirmReset = true },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Text(
+            text = "Privasi: Semua pembacaan layar dan data diproses lokal di perangkat tanpa server eksternal.",
+            color = c.textSecondary,
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 
     if (confirmReset) {
@@ -321,34 +316,70 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Step(number: String, text: String) {
-    val c = ModeTheme.colors
-    Row(modifier = Modifier.padding(bottom = 6.dp)) {
-        Text(
-            text = number + ".",
-            color = c.accent,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(end = 8.dp)
-        )
-        Text(text = text, color = c.textPrimary, fontSize = 13.sp)
-    }
-}
-
-@Composable
-private fun InfoLine(label: String, value: String) {
+private fun CompactActionRow(
+    label: String,
+    ok: Boolean,
+    statusText: String,
+    buttonText: String,
+    onClick: () -> Unit
+) {
     val c = ModeTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        StatusDot(if (ok) c.success else c.error)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = statusText,
+                color = if (ok) c.success else c.textSecondary,
+                fontSize = 11.sp
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.surface2)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = buttonText,
+                color = c.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniChipButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ModeTheme.colors
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surface2)
+            .clickable(onClick = onClick)
+            .padding(PaddingValues(horizontal = 10.dp, vertical = 9.dp)),
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            text = label,
-            color = c.textSecondary,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f)
+            text = text,
+            color = c.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        Text(text = value, color = c.textPrimary, fontSize = 13.sp)
     }
 }

@@ -6,10 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import modeMagerID.i3arc.net.update.AppUpdateManager
 
-/**
- * Penyimpanan status bersama untuk UI dan Accessibility Service
- * (keduanya berjalan di proses yang sama).
- */
 object AppRepository {
 
     var settings by mutableStateOf(AppSettings())
@@ -18,7 +14,6 @@ object AppRepository {
     var monitoring by mutableStateOf(false)
         private set
 
-    /** True selama Accessibility Service benar-benar terhubung ke sistem. */
     var serviceConnected by mutableStateOf(false)
         private set
 

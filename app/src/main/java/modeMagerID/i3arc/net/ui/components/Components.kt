@@ -59,7 +59,6 @@ fun formatMeters(value: Int): String = groupThousands(value) + " m"
 
 private val OnAccent = Color(0xFF0E1210)
 
-/** Kartu flat ringan tanpa shadow/blur/gradien untuk scrolling 60fps yang mulus. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -246,7 +245,7 @@ fun SegmentedControl(
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (sel) c.accent else Color.Transparent)
                     .clickable { onSelect(i) }
-                    .padding(vertical = 9.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

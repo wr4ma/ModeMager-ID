@@ -102,7 +102,6 @@ class FloatingPanelService : Service() {
         bg.setStroke(dp(1), colorBorder)
         root.background = bg
 
-        // Header: judul + baterai + tombol tutup (dapat digeser & diketuk untuk lipat/buka)
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
