@@ -93,7 +93,7 @@ fun MapRadiusPickerDialog(
     var isSaving by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var mapReady by remember { mutableStateOf(false) }
-    var tileStatus by remember { mutableStateOf("LOADING...") }
+    var activeProviderIdx by remember { mutableIntStateOf(0) }
 
     val zoneAccent = when (zoneType) {
         MapZoneType.WHITELIST -> c.cyan
@@ -104,6 +104,14 @@ fun MapRadiusPickerDialog(
     fun pushToMap(newLat: Double, newLng: Double, newRadius: Int, recenter: Boolean) {
         webViewRef?.evaluateJavascript(
             "if(window.updateZone){window.updateZone($newLat,$newLng,$newRadius,$recenter);}",
+            null
+        )
+    }
+
+    fun switchMapLayer(idx: Int) {
+        activeProviderIdx = idx
+        webViewRef?.evaluateJavascript(
+            "if(window.setMapProvider){window.setMapProvider($idx);}",
             null
         )
     }
@@ -286,7 +294,6 @@ fun MapRadiusPickerDialog(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
-                                // Hindari bug surface hitam WebView di dalam Compose Dialog (MIUI/Android)
                                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                                 setBackgroundColor(0xFF0B1310.toInt())
                                 settings.apply {
@@ -313,9 +320,9 @@ fun MapRadiusPickerDialog(
                                         }
 
                                         @JavascriptInterface
-                                        fun onTileStatus(status: String) {
+                                        fun onProviderChanged(idx: Int) {
                                             post {
-                                                tileStatus = status
+                                                activeProviderIdx = idx
                                             }
                                         }
                                     },
@@ -341,14 +348,11 @@ fun MapRadiusPickerDialog(
                                         request: WebResourceRequest?,
                                         error: WebResourceError?
                                     ) {
-                                        if (request?.isForMainFrame == true) {
-                                            tileStatus = "NET_ERR"
-                                        }
                                     }
                                 }
                                 loadDataWithBaseURL(
                                     "https://wr4ma.my.id/",
-                                    buildStandaloneMapHtml(lat, lng, radiusM, zoneType.hexColor),
+                                    buildOpenMapHtml(lat, lng, radiusM, zoneType.hexColor),
                                     "text/html",
                                     "UTF-8",
                                     null
@@ -360,17 +364,37 @@ fun MapRadiusPickerDialog(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-                Text(
-                    text = tileStatus,
-                    color = c.cyan,
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace,
+
+                // Layer switcher pills (OSM / GMAPS / SATELIT)
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .background(Color(0xCC060908), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+                        .background(Color(0xD9060908), RoundedCornerShape(5.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(5.dp))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    listOf("OSM", "GMAPS", "SATELIT").forEachIndexed { idx, label ->
+                        val selected = activeProviderIdx == idx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (selected) zoneAccent else Color.Transparent)
+                                .clickable { switchMapLayer(idx) }
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) Color(0xFF060908) else c.textPrimary,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 Text(
                     text = "Ketuk / geser peta untuk atur titik",
                     color = Color(0xFFEAF7F0),
@@ -501,13 +525,7 @@ private fun getBestLastKnownLocation(context: Context): Location? {
     return best
 }
 
-/**
- * Renderer peta Slippy-Tile 100% mandiri (tanpa library CDN eksternal) dengan:
- * - Grid radar selalu terlihat instan bahkan sebelum tile selesai diunduh
- * - Multi-provider fallback otomatis: Carto Dark -> Esri Dark Gray -> OpenStreetMap
- * - Drag untuk geser peta, tap untuk pindah pin, tombol zoom +/-
- */
-private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexColor: String): String {
+private fun buildOpenMapHtml(lat: Double, lng: Double, radiusM: Int, hexColor: String): String {
     return """
 <!DOCTYPE html>
 <html>
@@ -534,11 +552,10 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
   }
   .tile {
     position: absolute; width: 256px; height: 256px;
-    opacity: 0; transition: opacity 0.18s linear;
+    opacity: 0; transition: opacity 0.15s linear;
     pointer-events: none;
   }
   .tile.loaded { opacity: 1; }
-  .tile.osm-dark { filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(92%); }
   #overlay {
     position: absolute; inset: 0; pointer-events: none;
   }
@@ -569,47 +586,39 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
   var pinLat = $lat;
   var pinLng = $lng;
   var radiusM = $radiusM;
-  var zoom = 13;
+  var zoom = 14;
   var zoneColor = "$hexColor";
 
   var providers = [
     {
-      name: "CARTO",
-      darkFilter: false,
-      url: function(z, x, y) {
-        var s = ["a","b","c","d"][(x + y) & 3];
-        return "https://" + s + ".basemaps.cartocdn.com/dark_all/" + z + "/" + x + "/" + y + ".png";
-      }
-    },
-    {
-      name: "ESRI",
-      darkFilter: false,
-      url: function(z, x, y) {
-        return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" + z + "/" + y + "/" + x;
-      }
-    },
-    {
       name: "OSM",
-      darkFilter: true,
       url: function(z, x, y) {
-        return "https://tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+        var s = ["a","b","c"][(x + y) % 3];
+        return "https://" + s + ".tile.openstreetmap.org/" + z + "/" + x + "/" + y + ".png";
+      }
+    },
+    {
+      name: "GMAPS",
+      url: function(z, x, y) {
+        var s = (x + y) & 3;
+        return "https://mt" + s + ".google.com/vt/lyrs=m&x=" + x + "&y=" + y + "&z=" + z;
+      }
+    },
+    {
+      name: "SATELIT",
+      url: function(z, x, y) {
+        var s = (x + y) & 3;
+        return "https://mt" + s + ".google.com/vt/lyrs=y&x=" + x + "&y=" + y + "&z=" + z;
       }
     }
   ];
   var providerIdx = 0;
-  var loadedCount = 0;
   var errorCount = 0;
+  var autoSwitched = false;
 
   var stage = document.getElementById("stage");
   var tilesDiv = document.getElementById("tiles");
   var overlay = document.getElementById("overlay");
-
-  function notifyStatus() {
-    if (window.AndroidBridge && window.AndroidBridge.onTileStatus) {
-      var p = providers[providerIdx].name;
-      AndroidBridge.onTileStatus(p + " · TILES:" + loadedCount);
-    }
-  }
 
   function lngToTileX(lon, z) {
     return (lon + 180) / 360 * Math.pow(2, z);
@@ -675,19 +684,20 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
         var top = Math.round((h / 2) + (ty - cy) * 256);
 
         var img = document.createElement("img");
-        img.className = "tile" + (prov.darkFilter ? " osm-dark" : "");
+        img.className = "tile";
         img.style.left = left + "px";
         img.style.top = top + "px";
         img.onload = function() {
           this.classList.add("loaded");
-          loadedCount++;
-          notifyStatus();
         };
         img.onerror = function() {
           errorCount++;
-          if (errorCount >= 4 && providerIdx < providers.length - 1) {
-            providerIdx++;
-            errorCount = 0;
+          if (errorCount >= 4 && !autoSwitched && providerIdx === 0) {
+            autoSwitched = true;
+            providerIdx = 1;
+            if (window.AndroidBridge && window.AndroidBridge.onProviderChanged) {
+              AndroidBridge.onProviderChanged(1);
+            }
             render();
           }
         };
@@ -696,18 +706,16 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
       }
     }
 
-    // Gambar lingkaran radius & pin
     var pt = latLngToScreen(pinLat, pinLng);
     var metersPerPx = 156543.03392 * Math.cos(pinLat * Math.PI / 180) / Math.pow(2, zoom);
     var rPx = Math.max(8, radiusM / metersPerPx);
 
     overlay.innerHTML =
-      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="' + rPx + '" fill="' + zoneColor + '" fill-opacity="0.18" stroke="' + zoneColor + '" stroke-width="2" />' +
-      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="10" fill="' + zoneColor + '" fill-opacity="0.35" />' +
+      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="' + rPx + '" fill="' + zoneColor + '" fill-opacity="0.22" stroke="' + zoneColor + '" stroke-width="2.5" />' +
+      '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="11" fill="' + zoneColor + '" fill-opacity="0.38" />' +
       '<circle cx="' + pt.x + '" cy="' + pt.y + '" r="6" fill="' + zoneColor + '" stroke="#060908" stroke-width="2" />';
   }
 
-  // Interaksi Drag & Tap
   var dragging = false;
   var moved = false;
   var lastX = 0, lastY = 0;
@@ -752,11 +760,17 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
 
   document.getElementById("zIn").onclick = function(e) {
     e.stopPropagation();
-    if (zoom < 18) { zoom++; render(); }
+    if (zoom < 19) { zoom++; render(); }
   };
   document.getElementById("zOut").onclick = function(e) {
     e.stopPropagation();
     if (zoom > 5) { zoom--; render(); }
+  };
+
+  window.setMapProvider = function(idx) {
+    providerIdx = idx;
+    errorCount = 0;
+    render();
   };
 
   window.updateZone = function(newLat, newLng, newRad, recenter) {
@@ -766,12 +780,11 @@ private fun buildStandaloneMapHtml(lat: Double, lng: Double, radiusM: Int, hexCo
     if (recenter) {
       centerLat = newLat;
       centerLng = newLng;
-      zoom = newRad <= 1000 ? 15 : (newRad <= 3000 ? 13 : (newRad <= 8000 ? 12 : 11));
+      zoom = newRad <= 1000 ? 15 : (newRad <= 3000 ? 14 : (newRad <= 8000 ? 12 : 11));
     }
     render();
   };
 
-  notifyStatus();
   setTimeout(render, 60);
   setTimeout(render, 300);
 </script>
