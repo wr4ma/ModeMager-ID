@@ -20,6 +20,8 @@ object SettingsStore {
             autoOfferHighest = p.getBoolean("autoOfferHighest", d.autoOfferHighest),
             autoCourier = p.getBoolean("autoCourier", d.autoCourier),
             autoSkipOrder = p.getBoolean("autoSkipOrder", d.autoSkipOrder),
+            humanizeInput = p.getBoolean("humanizeInput", d.humanizeInput),
+            autoCooldownOnWarning = p.getBoolean("autoCooldownOnWarning", d.autoCooldownOnWarning),
             priceFilter = p.getBoolean("priceFilter", d.priceFilter),
             minPrice = p.getInt("minPrice", d.minPrice),
             maxPrice = p.getInt("maxPrice", d.maxPrice),
@@ -52,6 +54,8 @@ object SettingsStore {
             .putBoolean("autoOfferHighest", s.autoOfferHighest)
             .putBoolean("autoCourier", s.autoCourier)
             .putBoolean("autoSkipOrder", s.autoSkipOrder)
+            .putBoolean("humanizeInput", s.humanizeInput)
+            .putBoolean("autoCooldownOnWarning", s.autoCooldownOnWarning)
             .putBoolean("priceFilter", s.priceFilter)
             .putInt("minPrice", s.minPrice)
             .putInt("maxPrice", s.maxPrice)

@@ -47,6 +47,7 @@ class FloatingPanelService : Service() {
     private val colorText = 0xFFF4F7F5.toInt()
     private val colorMuted = 0xFF8E9992.toInt()
     private val colorError = 0xFFF87171.toInt()
+    private val colorWarn = 0xFFFBBF24.toInt()
     private val colorSuccess = 0xFF34D399.toInt()
     private val colorDark = 0xFF0E1210.toInt()
 
@@ -160,7 +161,9 @@ class FloatingPanelService : Service() {
         toggle.background = tb
         toggleBg = tb
         toggle.setOnClickListener {
-            if (AppRepository.monitoring) {
+            if (AppRepository.remainingCooldownSec() > 0) {
+                AppRepository.clearAntiDetectCooldown()
+            } else if (AppRepository.monitoring) {
                 AppRepository.updateMonitoring(false)
             } else if (isAccessibilityEnabled(this)) {
                 AppRepository.updateMonitoring(true)
@@ -173,7 +176,7 @@ class FloatingPanelService : Service() {
         ))
         toggleButton = toggle
 
-        val panelWidth = minOf(dp(146), resources.displayMetrics.widthPixels - dp(16))
+        val panelWidth = minOf(dp(152), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
             panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -256,13 +259,20 @@ class FloatingPanelService : Service() {
         val s = AppRepository.settings
         val on = AppRepository.monitoring
         val connected = AppRepository.serviceConnected
+        val cooldownSec = AppRepository.remainingCooldownSec()
 
         val status = when {
             !connected -> "● SERVICE MATI"
+            cooldownSec > 0 -> {
+                val m = cooldownSec / 60
+                val sec = cooldownSec % 60
+                String.format(Locale.US, "⏸ JEDA %d:%02d", m, sec)
+            }
             on -> "● MONITOR ON"
             else -> "● MONITOR OFF"
         }
         val features = ArrayList<String>()
+        if (s.humanizeInput) features.add("Anti-Deteksi")
         if (s.autoAuction) features.add("Auto Terima")
         if (s.autoOfferHighest) features.add("Auto Tawar Tertinggi")
         if (s.autoCourier) features.add("Auto Kurir")
@@ -289,6 +299,7 @@ class FloatingPanelService : Service() {
             statusText?.setTextColor(
                 when {
                     !connected -> colorError
+                    cooldownSec > 0 -> colorWarn
                     on -> colorSuccess
                     else -> colorMuted
                 }
@@ -301,9 +312,23 @@ class FloatingPanelService : Service() {
 
         featuresText?.visibility = if (collapsed) View.GONE else View.VISIBLE
 
-        toggleButton?.text = if (on) "STOP" else "START"
-        toggleButton?.setTextColor(if (on) colorText else colorDark)
-        toggleBg?.setColor(if (on) colorError else colorAccent)
+        when {
+            cooldownSec > 0 -> {
+                toggleButton?.text = "LANJUT"
+                toggleButton?.setTextColor(colorDark)
+                toggleBg?.setColor(colorWarn)
+            }
+            on -> {
+                toggleButton?.text = "STOP"
+                toggleButton?.setTextColor(colorText)
+                toggleBg?.setColor(colorError)
+            }
+            else -> {
+                toggleButton?.text = "START"
+                toggleButton?.setTextColor(colorDark)
+                toggleBg?.setColor(colorAccent)
+            }
+        }
     }
 
     override fun onDestroy() {

@@ -17,6 +17,9 @@ object AppRepository {
     var serviceConnected by mutableStateOf(false)
         private set
 
+    var antiDetectCooldownUntil by mutableStateOf(0L)
+        private set
+
     var orders by mutableStateOf<List<Order>>(emptyList())
         private set
 
@@ -54,7 +57,23 @@ object AppRepository {
 
     fun updateMonitoring(on: Boolean) {
         monitoring = on
+        if (on) {
+            antiDetectCooldownUntil = 0L
+        }
         appContext?.let { SettingsStore.saveMonitoring(it, on) }
+    }
+
+    fun triggerAntiDetectCooldown(durationMs: Long = 300_000L) {
+        antiDetectCooldownUntil = System.currentTimeMillis() + durationMs
+    }
+
+    fun clearAntiDetectCooldown() {
+        antiDetectCooldownUntil = 0L
+    }
+
+    fun remainingCooldownSec(): Int {
+        val rem = antiDetectCooldownUntil - System.currentTimeMillis()
+        return if (rem > 0L) ((rem + 999L) / 1000L).toInt() else 0
     }
 
     fun updateServiceConnected(connected: Boolean) {

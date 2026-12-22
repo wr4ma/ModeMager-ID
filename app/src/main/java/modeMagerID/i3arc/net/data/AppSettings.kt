@@ -8,6 +8,8 @@ data class AppSettings(
     val autoOfferHighest: Boolean = false,
     val autoCourier: Boolean = false,
     val autoSkipOrder: Boolean = false,
+    val humanizeInput: Boolean = true,
+    val autoCooldownOnWarning: Boolean = true,
     val priceFilter: Boolean = true,
     val minPrice: Int = 8000,
     val maxPrice: Int = 13000,

@@ -26,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import kotlinx.coroutines.delay
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.service.FloatingPanel
@@ -85,6 +88,16 @@ fun DashboardScreen(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
         } catch (_: Exception) {
             "?"
+        }
+    }
+
+    var cooldownSec by remember { mutableIntStateOf(AppRepository.remainingCooldownSec()) }
+    LaunchedEffect(AppRepository.antiDetectCooldownUntil) {
+        while (true) {
+            val rem = AppRepository.remainingCooldownSec()
+            cooldownSec = rem
+            if (rem <= 0) break
+            delay(1000L)
         }
     }
 
@@ -131,7 +144,7 @@ fun DashboardScreen(
                                 { openOverlaySettings(context) }
                             } else null
                         )
-                        StatusChip("Monitor", vm.monitoring, Modifier.weight(1f))
+                        StatusChip("Monitor", vm.monitoring && cooldownSec == 0, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -164,6 +177,36 @@ fun DashboardScreen(
                                 .weight(1f)
                                 .height(48.dp)
                         )
+                    }
+
+                    AnimatedVisibility(
+                        visible = cooldownSec > 0,
+                        enter = expandVertically(tween(140)) + fadeIn(tween(140)),
+                        exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            val m = cooldownSec / 60
+                            val sec = cooldownSec % 60
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Jeda anti-deteksi aktif (%d:%02d) karena peringatan inDrive terdeteksi.",
+                                    m, sec
+                                ),
+                                color = c.error,
+                                fontSize = 12.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SecondaryButton(
+                                text = "Akhiri Jeda Sekarang",
+                                onClick = {
+                                    AppRepository.clearAntiDetectCooldown()
+                                    cooldownSec = 0
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
 
                     AnimatedVisibility(
@@ -256,6 +299,28 @@ fun DashboardScreen(
                         subtitle = "Swipe kanan otomatis jika tidak sesuai kriteria",
                         checked = s.autoSkipOrder,
                         onChange = { on -> vm.updateSettings { st -> st.copy(autoSkipOrder = on) } }
+                    )
+                }
+            }
+
+            // Preventif / Anti-Deteksi
+            item(key = "antidetect") {
+                AppCard {
+                    SectionTitle("Anti-Deteksi (Preventif)")
+                    Spacer(Modifier.height(2.dp))
+                    ToggleRow(
+                        title = "Sentuhan & Jeda Alami",
+                        subtitle = "Acak titik sentuh, micro-drift jari & jeda reaksi manusiawi",
+                        badge = if (s.humanizeInput) "AMAN" else null,
+                        checked = s.humanizeInput,
+                        onChange = { on -> vm.updateSettings { st -> st.copy(humanizeInput = on) } }
+                    )
+                    LineDivider()
+                    ToggleRow(
+                        title = "Auto-Jeda Saat Peringatan",
+                        subtitle = "Tutup dialog & jeda otomatis 5 menit jika inDrive memberi peringatan",
+                        checked = s.autoCooldownOnWarning,
+                        onChange = { on -> vm.updateSettings { st -> st.copy(autoCooldownOnWarning = on) } }
                     )
                 }
             }

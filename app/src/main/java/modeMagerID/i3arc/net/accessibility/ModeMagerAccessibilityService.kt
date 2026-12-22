@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.random.Random
 import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
@@ -32,17 +33,15 @@ import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
-private const val EVENT_DELAY_MS = 90L
-private const val DETAIL_CLICK_COOLDOWN_MS = 450L
-private const val OFFER_CLICK_COOLDOWN_MS = 900L
-private const val ROW_CLICK_COOLDOWN_MS = 950L
-private const val CLICK_WINDOW_MS = 9000L
-private const val ORDER_RETRY_MS = 220L
-private const val ORDER_WATCH_MS = 25000L
+private const val EVENT_DELAY_MS = 100L
+private const val ORDER_RETRY_MS = 320L
+private const val ORDER_WATCH_MS = 22000L
+private const val CLICK_WINDOW_MS = 10000L
 private const val RECORD_COOLDOWN_MS = 30000L
-private const val SKIP_COOLDOWN_MS = 6000L
+private const val SKIP_COOLDOWN_MS = 7000L
 private const val DUMP_INTERVAL_MS = 4000L
-private const val DEBUG_DUMP_INTERVAL_MS = 750L
+private const val DEBUG_DUMP_INTERVAL_MS = 850L
+private const val WARNING_COOLDOWN_DURATION_MS = 300_000L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -61,6 +60,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     // Simpan order terakhir yang diklik dari daftar sebagai fallback jarak untuk jendela detail.
     private var lastClickedListOrder: ScreenOrder? = null
     private var lastClickedListAt = 0L
+
+    // Mencegah double-schedule saat jeda reaksi manusiawi sedang berjalan.
+    private var scheduledActionKey: String? = null
+    private var scheduledActionAt = 0L
+    private var lastWarningHandledAt = 0L
 
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
@@ -160,7 +164,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        handler.removeCallbacks(task)
+        handler.removeCallbacksAndMessages(null)
         AppRepository.updateServiceConnected(false)
         try {
             stopForeground(true)
@@ -194,6 +198,22 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return out
     }
 
+    /** Deteksi modal peringatan inDrive ("Tindakan terakhir Anda tidak berhasil / nonaktifkan pengeklik otomatis"). */
+    private fun detectAntiBotWarning(items: List<NodeItem>): NodeItem? {
+        val joined = items.joinToString(" ") { it.text }.lowercase()
+        val isWarning = joined.contains("tindakan terakhir anda tidak berhasil") ||
+            joined.contains("nonaktifkan pengeklik otomatis") ||
+            joined.contains("tunggu selama 5 menit") ||
+            joined.contains("last action was unsuccessful") ||
+            joined.contains("disable auto-clickers")
+        if (!isWarning) return null
+
+        return items.firstOrNull { item ->
+            val low = item.text.trim().lowercase()
+            low == "tutup" || low == "close" || low == "ok" || low == "mengerti"
+        }
+    }
+
     private fun processScreen(forceDebugImmediate: Boolean) {
         val roots = findInDriveRoots()
         if (roots.isEmpty()) return
@@ -205,6 +225,49 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val allItems = ArrayList<NodeItem>()
         for (r in roots) {
             NodeReader.collect(r, allItems, dm.widthPixels, dm.heightPixels)
+        }
+
+        // Cek apakah muncul popup peringatan anti-bot dari inDrive
+        val warningCloseBtn = detectAntiBotWarning(allItems)
+        if (warningCloseBtn != null) {
+            if (now - lastWarningHandledAt > 5000L) {
+                lastWarningHandledAt = now
+                if (s.autoCooldownOnWarning) {
+                    AppRepository.triggerAntiDetectCooldown(WARNING_COOLDOWN_DURATION_MS)
+                }
+                debugTrace?.apply {
+                    append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.\n")
+                }
+                // Tutup dialog peringatan secara alami setelah jeda singkat
+                val closeDelay = if (s.humanizeInput) Random.nextLong(420L, 780L) else 250L
+                handler.postDelayed({
+                    try {
+                        val target = findClickableAncestor(warningCloseBtn.node) ?: warningCloseBtn.node
+                        performTap(target, warningCloseBtn.bounds, humanize = s.humanizeInput)
+                    } catch (_: Exception) {
+                    }
+                }, closeDelay)
+            }
+            if (s.debugMode) {
+                lastDebugDumpAt = now
+                val report = buildDebugReport(roots, allItems, s, debugTrace?.toString() ?: "")
+                AppRepository.updateDebugDump(report, isOrderScreen = true)
+            }
+            return
+        }
+
+        // Jika masih dalam masa cooldown anti-deteksi, tahan semua klik/swipe otomatis
+        val cooldownSec = AppRepository.remainingCooldownSec()
+        if (cooldownSec > 0) {
+            if (s.debugMode && (forceDebugImmediate || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
+                lastDebugDumpAt = now
+                val report = buildDebugReport(
+                    roots, allItems, s,
+                    "[ANTI-DETEKSI COOLDOWN] Sisa ${cooldownSec} detik, klik otomatis ditahan sementara.\n"
+                )
+                AppRepository.updateDebugDump(report, isOrderScreen = false)
+            }
+            return
         }
 
         var hasOrderContent = false
@@ -247,7 +310,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 lastOrderSeenAt = now
                 if (needsRetry && now - orderFirstSeenAt < ORDER_WATCH_MS && !pending) {
                     pending = true
-                    handler.postDelayed(task, ORDER_RETRY_MS)
+                    val jitterRetry = if (s.humanizeInput) Random.nextLong(260L, 420L) else ORDER_RETRY_MS
+                    handler.postDelayed(task, jitterRetry)
                 }
             }
         } else if (s.debugMode) {
@@ -267,7 +331,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Pastikan jendela detail / lelang selalu terdeteksi sebagai layar order di Mode Debug
         if (!hasOrderContent && s.debugMode) {
             val joined = allItems.joinToString(" ") { it.text }.lowercase()
             if (anyAcceptBtn != null ||
@@ -305,6 +368,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         sb.append("Waktu: ").append(time).append('\n')
         sb.append("Monitor: ").append(if (AppRepository.monitoring) "ON" else "OFF")
             .append(" | Service: ").append(if (AppRepository.serviceConnected) "CONNECTED" else "DISCONNECTED")
+            .append(" | Humanize: ").append(if (s.humanizeInput) "ON" else "OFF")
             .append(" | Windows: ").append(roots.size).append('\n')
         sb.append("Aksi: Terima=").append(s.autoAuction)
             .append(", TawarMax=").append(s.autoOfferHighest)
@@ -419,7 +483,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun extractRating(items: List<NodeItem>, texts: List<String>): Pair<Double, Int>? {
-        val ratingNode = items.firstOrNull { it.viewId.contains("textview_rating", ignoreCase = true) && !it.viewId.contains("rides_done", ignoreCase = true) }
+        val ratingNode = items.firstOrNull {
+            it.viewId.contains("textview_rating", ignoreCase = true) &&
+                !it.viewId.contains("rides_done", ignoreCase = true)
+        }
         val ridesNode = items.firstOrNull { it.viewId.contains("rides_done", ignoreCase = true) }
         if (ratingNode != null) {
             val r = ratingNode.text.replace(',', '.').toDoubleOrNull()
@@ -444,6 +511,35 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         val decision = OrderFilterEngine.shouldProcessOrder(order, s)
         return Pair(decision.status, decision.reason)
+    }
+
+    /** Jadwalkan tap dengan jeda reaksi alami agar tidak terdeteksi kecepatan bot (<100ms). */
+    private fun scheduleHumanTap(
+        actionKey: String,
+        node: AccessibilityNodeInfo,
+        bounds: Rect,
+        s: AppSettings,
+        minDelayMs: Long,
+        maxDelayMs: Long,
+        followUp: (() -> Unit)? = null
+    ): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (scheduledActionKey == actionKey && now - scheduledActionAt < 900L) {
+            return true
+        }
+        scheduledActionKey = actionKey
+        scheduledActionAt = now
+        val delay = if (s.humanizeInput) Random.nextLong(minDelayMs, maxDelayMs + 1) else 35L
+        handler.postDelayed({
+            try {
+                if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
+                    performTap(node, bounds, humanize = s.humanizeInput)
+                    followUp?.invoke()
+                }
+            } catch (_: Exception) {
+            }
+        }, delay)
+        return true
     }
 
     // Layar detail / jendela terima order & lelangan.
@@ -485,6 +581,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val sig = signature(order)
         var needsRetry = status == OrderStatus.UNREADABLE
 
+        // Cooldown dengan variasi acak agar pola retry tidak konstan
+        val detailCooldown = if (s.humanizeInput) Random.nextLong(1150L, 1650L) else 650L
+        val offerCooldown = if (s.humanizeInput) Random.nextLong(1300L, 1850L) else 900L
+
         if (status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
                 val submitOfferBtn = findSubmitOfferButton(windowItems) ?: findSubmitOfferButton(allItems)
@@ -492,25 +592,32 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     ?: findHighestOffer(allItems, price, button)
 
                 if (offer != null) {
-                    val gate = clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 5)
+                    val gate = clickGate("tawar|" + sig, offerCooldown, maxAttempts = 2)
                     if (gate.first == 0) {
                         val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
                         val clickableChip = findClickableAncestor(offer.node) ?: offer.node
-                        val clicked = clickNode(clickableChip, offer.bounds, forceGesture = gate.second > 1)
-                        // Jika ada tombol submit tawaran terpisah (2-langkah), klik juga setelah jeda singkat
-                        if (clicked && submitOfferBtn != null) {
-                            handler.postDelayed({
-                                try {
-                                    clickNode(submitOfferBtn.node, submitOfferBtn.bounds, forceGesture = true)
-                                } catch (_: Exception) {
-                                }
-                            }, 160L)
-                        }
-                        reason = if (clicked) {
-                            "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
-                        } else {
-                            "Lolos, tetapi klik tawaran gagal"
-                        }
+                        val followUp: (() -> Unit)? = if (submitOfferBtn != null) {
+                            {
+                                val step2Delay = if (s.humanizeInput) Random.nextLong(190L, 340L) else 150L
+                                handler.postDelayed({
+                                    try {
+                                        performTap(submitOfferBtn.node, submitOfferBtn.bounds, humanize = s.humanizeInput)
+                                    } catch (_: Exception) {
+                                    }
+                                }, step2Delay)
+                            }
+                        } else null
+
+                        scheduleHumanTap(
+                            actionKey = "tawar|" + sig + "|" + gate.second,
+                            node = clickableChip,
+                            bounds = offer.bounds,
+                            s = s,
+                            minDelayMs = 180L,
+                            maxDelayMs = 340L,
+                            followUp = followUp
+                        )
+                        reason = "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " dijadwalkan"
                         needsRetry = true
                     } else if (gate.first == 1) {
                         needsRetry = true
@@ -518,10 +625,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         needsRetry = false
                     }
                 } else if (submitOfferBtn != null) {
-                    val gate = clickGate("tawar_sub|" + sig, OFFER_CLICK_COOLDOWN_MS, 4)
+                    val gate = clickGate("tawar_sub|" + sig, offerCooldown, maxAttempts = 2)
                     if (gate.first == 0) {
-                        val clicked = clickNode(submitOfferBtn.node, submitOfferBtn.bounds, forceGesture = gate.second > 1)
-                        reason = if (clicked) "Lolos, tombol Tawarkan diklik" else "Lolos, klik Tawarkan gagal"
+                        scheduleHumanTap(
+                            actionKey = "tawar_sub|" + sig + "|" + gate.second,
+                            node = submitOfferBtn.node,
+                            bounds = submitOfferBtn.bounds,
+                            s = s,
+                            minDelayMs = 180L,
+                            maxDelayMs = 330L
+                        )
+                        reason = "Lolos, tombol Tawarkan dijadwalkan"
                         needsRetry = true
                     } else {
                         needsRetry = gate.first == 1
@@ -531,14 +645,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     needsRetry = true
                 }
             } else if (OrderFilterEngine.isAuctionAllowed(s)) {
-                val gate = clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 6)
+                val gate = clickGate("terima|" + sig, detailCooldown, maxAttempts = 2)
                 if (gate.first == 0) {
-                    val clicked = clickNode(button.node, button.bounds, forceGesture = gate.second > 1)
-                    reason = if (clicked) {
-                        "Lolos, Terima diklik otomatis"
-                    } else {
-                        "Lolos, tetapi klik Terima gagal"
-                    }
+                    scheduleHumanTap(
+                        actionKey = "terima|" + sig + "|" + gate.second,
+                        node = button.node,
+                        bounds = button.bounds,
+                        s = s,
+                        minDelayMs = 175L,
+                        maxDelayMs = 335L
+                    )
+                    reason = "Lolos, Terima diklik otomatis"
                     needsRetry = true
                 } else if (gate.first == 1) {
                     needsRetry = true
@@ -597,7 +714,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val cards = ArrayList<OrderCard>()
         val seenBounds = HashSet<String>()
 
-        // 1. Cari langsung container kartu order resmi inDrive (`item_order_container`)
         fun walkContainers(n: AccessibilityNodeInfo, depth: Int) {
             if (depth > 35 || cards.size >= 25) return
             val vid = NodeReader.shortViewId(n)
@@ -624,7 +740,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             walkContainers(r, 0)
         }
 
-        // 2. Fallback berbasis anchor jarak (baik berawalan ~/- maupun tanpa awalan) atau harga
         val distanceAnchors = allItems.filter { OrderParser.isPickupDistanceText(it.text) }
         val anchors = if (distanceAnchors.isNotEmpty()) {
             distanceAnchors
@@ -661,12 +776,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (cards.isEmpty()) return Pair(false, false)
 
         val dm = resources.displayMetrics
-        // Area aman daftar order (hindari toolbar atas & bottom navigation bar)
         val safeListTop = (dm.heightPixels * 0.085f).toInt()
         val safeListBottom = (dm.heightPixels * 0.895f).toInt()
 
         var clickedOne = false
         var needsRetry = false
+        val rowCooldown = if (s.humanizeInput) Random.nextLong(1150L, 1650L) else 850L
 
         for ((idx, card) in cards.withIndex()) {
             val rowTexts = card.texts
@@ -693,26 +808,28 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 } else {
                     null
                 }
-                val gate = clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 5)
+                val gate = clickGate("row|" + sig, rowCooldown, maxAttempts = 2)
                 if (gate.first == 0) {
                     val targetNode = inlineAccept?.node ?: findInfoClickTarget(card)
                     val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, dm.widthPixels)
-                    if (clickNode(targetNode, targetBounds, forceGesture = gate.second > 1)) {
-                        clickedOne = true
-                        needsRetry = true
-                        lastClickedListOrder = order
-                        lastClickedListAt = SystemClock.elapsedRealtime()
-                        reason = if (inlineAccept != null) {
-                            "Lolos, Terima diklik langsung dari daftar"
-                        } else {
-                            "Lolos, order dibuka otomatis"
-                        }
+                    scheduleHumanTap(
+                        actionKey = "row|" + sig + "|" + gate.second,
+                        node = targetNode,
+                        bounds = targetBounds,
+                        s = s,
+                        minDelayMs = 140L,
+                        maxDelayMs = 285L
+                    )
+                    clickedOne = true
+                    needsRetry = true
+                    lastClickedListOrder = order
+                    lastClickedListAt = SystemClock.elapsedRealtime()
+                    reason = if (inlineAccept != null) {
+                        "Lolos, Terima diklik langsung dari daftar"
                     } else {
-                        reason = "Lolos, tetapi klik gagal"
-                        needsRetry = true
+                        "Lolos, order dibuka otomatis"
                     }
                 } else if (gate.first == 1) {
-                    // Sedang cooldown pada kartu ini; lanjut cek kartu berikutnya di daftar
                     needsRetry = true
                 }
             } else if (status == OrderStatus.REJECTED && s.autoSkipOrder) {
@@ -721,14 +838,26 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         it.text.equals("Sembunyikan", ignoreCase = true)
                 }
                 if (hideBtn != null && hideBtn.bounds.left < dm.widthPixels) {
-                    clickNode(hideBtn.node, hideBtn.bounds, forceGesture = false)
+                    scheduleHumanTap(
+                        actionKey = "hide|" + sig,
+                        node = hideBtn.node,
+                        bounds = hideBtn.bounds,
+                        s = s,
+                        minDelayMs = 200L,
+                        maxDelayMs = 380L
+                    )
                     reason += " (disembunyikan)"
                 } else if (rowBounds.centerY() in safeListTop..safeListBottom && canSkip("skip|" + sig)) {
-                    reason = if (swipeRight(rowBounds)) {
-                        reason + " (order di-skip otomatis)"
-                    } else {
-                        reason + " (skip otomatis gagal)"
-                    }
+                    val swipeDelay = if (s.humanizeInput) Random.nextLong(220L, 410L) else 60L
+                    handler.postDelayed({
+                        try {
+                            if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
+                                swipeRight(rowBounds, humanize = s.humanizeInput)
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }, swipeDelay)
+                    reason += " (order di-skip otomatis)"
                 }
             }
 
@@ -747,7 +876,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(true, needsRetry)
     }
 
-    /** Pilih node info di dalam kartu agar tidak mengenai tombol titik tiga atau avatar. */
     private fun findInfoClickTarget(card: OrderCard): AccessibilityNodeInfo {
         val infoNode = card.items.firstOrNull {
             it.viewId == "item_order_container_info" ||
@@ -757,7 +885,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return infoNode ?: card.containerNode
     }
 
-    /** Pastikan koordinat tap jatuh di tengah area info kartu dan tidak menabrak bottom bar / menu 3 titik. */
     private fun safeCardTapBounds(row: Rect, safeTop: Int, safeBottom: Int, screenW: Int): Rect {
         val left = maxOf(row.left, (screenW * 0.16f).toInt())
         val right = minOf(row.right, (screenW * 0.88f).toInt())
@@ -837,16 +964,22 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    private fun swipeRight(bounds: Rect): Boolean {
+    /** Swipe alami dengan sedikit lengkungan vertikal dan durasi acak. */
+    private fun swipeRight(bounds: Rect, humanize: Boolean): Boolean {
         if (bounds.height() <= 0) return false
         val screenW = resources.displayMetrics.widthPixels.toFloat()
-        val y = bounds.exactCenterY()
-        val startX = screenW * 0.14f
-        val endX = screenW * 0.86f
+        val baseY = bounds.exactCenterY()
+        val startX = if (humanize) screenW * Random.nextDouble(0.13, 0.21).toFloat() else screenW * 0.14f
+        val endX = if (humanize) screenW * Random.nextDouble(0.80, 0.89).toFloat() else screenW * 0.86f
+        val midX = (startX + endX) * 0.5f
+        val arcY = if (humanize) baseY + Random.nextDouble(-14.0, 14.0).toFloat() else baseY
+        val endY = if (humanize) baseY + Random.nextDouble(-8.0, 8.0).toFloat() else baseY
+        val duration = if (humanize) Random.nextLong(190L, 295L) else 200L
+
         val path = Path()
-        path.moveTo(startX, y)
-        path.lineTo(endX, y)
-        val stroke = GestureDescription.StrokeDescription(path, 0, 200)
+        path.moveTo(startX, baseY)
+        path.quadTo(midX, arcY, endX, endY)
+        val stroke = GestureDescription.StrokeDescription(path, 0, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
@@ -871,22 +1004,18 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun clickNode(
+    /**
+     * Lakukan ketukan layar alami (humanized touch):
+     * - Jitter koordinat distribusi segitiga di dalam area aman tombol (tidak pernah tepat di titik tengah mati).
+     * - Micro-drift 1-3 px saat jari menyentuh layar.
+     * - Durasi tekan bervariasi (48-108 ms).
+     * - Mengutamakan real MotionEvent gesture dibanding ACTION_CLICK sintetis yang mudah dideteksi.
+     */
+    private fun performTap(
         node: AccessibilityNodeInfo,
-        fallbackBounds: Rect? = null,
-        forceGesture: Boolean = false
+        fallbackBounds: Rect?,
+        humanize: Boolean
     ): Boolean {
-        if (!forceGesture) {
-            var cur: AccessibilityNodeInfo? = node
-            var up = 0
-            while (cur != null && up < 10) {
-                if (cur.isClickable && cur.isEnabled) {
-                    if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-                }
-                cur = cur.parent
-                up++
-            }
-        }
         val r = Rect()
         node.getBoundsInScreen(r)
         val target = if (fallbackBounds != null && fallbackBounds.width() > 0 && fallbackBounds.height() > 0) {
@@ -894,17 +1023,61 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         } else if (r.width() > 0 && r.height() > 0) {
             r
         } else {
-            return false
+            return fallbackAccessibilityClick(node)
         }
 
         val dm = resources.displayMetrics
-        val cx = target.exactCenterX().coerceIn(4f, (dm.widthPixels - 4).toFloat())
-        val cy = target.exactCenterY().coerceIn(4f, (dm.heightPixels - 4).toFloat())
+        val cx = target.exactCenterX()
+        val cy = target.exactCenterY()
+
+        val tapX: Float
+        val tapY: Float
+        val driftX: Float
+        val driftY: Float
+        val durationMs: Long
+
+        if (humanize) {
+            val maxJitterX = (target.width() * 0.24f).coerceAtMost(42f)
+            val maxJitterY = (target.height() * 0.20f).coerceAtMost(18f)
+            // Distribusi segitiga (rata-rata 2 acak) menyerupai akurasi jempol manusia
+            val normX = ((Random.nextFloat() + Random.nextFloat()) - 1f) * maxJitterX
+            val normY = ((Random.nextFloat() + Random.nextFloat()) - 1f) * maxJitterY
+            tapX = (cx + normX).coerceIn(4f, (dm.widthPixels - 4).toFloat())
+            tapY = (cy + normY).coerceIn(4f, (dm.heightPixels - 4).toFloat())
+            driftX = (tapX + Random.nextDouble(-2.5, 2.5).toFloat()).coerceIn(4f, (dm.widthPixels - 4).toFloat())
+            driftY = (tapY + Random.nextDouble(-2.0, 2.0).toFloat()).coerceIn(4f, (dm.heightPixels - 4).toFloat())
+            durationMs = Random.nextLong(48L, 108L)
+        } else {
+            tapX = cx.coerceIn(4f, (dm.widthPixels - 4).toFloat())
+            tapY = cy.coerceIn(4f, (dm.heightPixels - 4).toFloat())
+            driftX = tapX
+            driftY = tapY
+            durationMs = 55L
+        }
 
         val path = Path()
-        path.moveTo(cx, cy)
-        val stroke = GestureDescription.StrokeDescription(path, 0, 50)
+        path.moveTo(tapX, tapY)
+        if (driftX != tapX || driftY != tapY) {
+            path.lineTo(driftX, driftY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, null, null)
+        if (dispatchGesture(gesture, null, null)) {
+            return true
+        }
+        return fallbackAccessibilityClick(node)
+    }
+
+    private fun fallbackAccessibilityClick(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var up = 0
+        while (cur != null && up < 10) {
+            if (cur.isClickable && cur.isEnabled) {
+                if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            cur = cur.parent
+            up++
+        }
+        return false
     }
 }
