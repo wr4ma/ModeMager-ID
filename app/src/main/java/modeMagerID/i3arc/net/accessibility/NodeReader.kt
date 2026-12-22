@@ -75,7 +75,7 @@ object NodeReader {
         return items.map { it.text }
     }
 
-    /** Teks diagnostik untuk Node Inspector. */
+    /** Teks diagnostik ringkas untuk Node Inspector di Home. */
     fun dump(root: AccessibilityNodeInfo): String {
         val sb = StringBuilder()
         val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
@@ -107,6 +107,45 @@ object NodeReader {
         }
 
         walk(root, 0)
+        return sb.toString()
+    }
+
+    /** Dump lengkap seluruh jendela inDrive (termasuk viewId & visibilitas) untuk Mode Debug. */
+    fun dumpDetailed(roots: List<AccessibilityNodeInfo>): String {
+        val sb = StringBuilder()
+        sb.append("=== NODE TREE INDRIVE (${roots.size} window) ===\n")
+        var totalLines = 0
+
+        for ((wIdx, root) in roots.withIndex()) {
+            sb.append("--- Window #").append(wIdx).append(" ---\n")
+            fun walk(n: AccessibilityNodeInfo, depth: Int) {
+                if (totalLines >= 360 || depth > MAX_DEPTH) return
+                val t = n.text?.toString() ?: ""
+                val d = n.contentDescription?.toString() ?: ""
+                val vid = (n.viewIdResourceName ?: "").substringAfterLast('/')
+                if (t.isNotEmpty() || d.isNotEmpty() || vid.isNotEmpty() || n.isClickable) {
+                    val r = Rect()
+                    n.getBoundsInScreen(r)
+                    val cls = (n.className?.toString() ?: "").substringAfterLast('.')
+                    sb.append("  ".repeat(minOf(depth, 10)))
+                    sb.append(cls)
+                    if (vid.isNotEmpty()) sb.append('#').append(vid)
+                    if (t.isNotEmpty()) sb.append(" t=\"").append(t.replace('\n', ' ').take(80)).append('"')
+                    if (d.isNotEmpty()) sb.append(" d=\"").append(d.replace('\n', ' ').take(80)).append('"')
+                    if (n.isClickable) sb.append(" [klik]")
+                    if (!n.isVisibleToUser) sb.append(" [hid]")
+                    sb.append(" (").append(r.left).append(',').append(r.top)
+                    sb.append('-').append(r.right).append(',').append(r.bottom).append(')')
+                    sb.append('\n')
+                    totalLines++
+                }
+                for (i in 0 until n.childCount) {
+                    val c = n.getChild(i) ?: continue
+                    walk(c, depth + 1)
+                }
+            }
+            walk(root, 0)
+        }
         return sb.toString()
     }
 }

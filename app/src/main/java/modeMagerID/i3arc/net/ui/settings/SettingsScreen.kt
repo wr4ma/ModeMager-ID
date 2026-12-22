@@ -1,6 +1,12 @@
 package modeMagerID.i3arc.net.ui.settings
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.LineDivider
@@ -84,6 +93,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val secureOk = remember(tick) { hasSecureSettingsPermission(context) }
     val miui = remember { isMiui() }
     var confirmReset by remember { mutableStateOf(false) }
+    var debugTab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val updateState by AppUpdateManager.state.collectAsState()
 
@@ -133,7 +143,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // 2. Izin (ringkas 1 baris per izin)
+        // 2. Izin
         AppCard(padding = 12.dp) {
             SectionTitle("Izin")
             Spacer(Modifier.height(6.dp))
@@ -162,7 +172,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        // 3. Anti-mati (ringkas & langsung ke tombol pintas)
+        // 3. Anti-mati
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(if (miui) "Anti-mati (MIUI / HyperOS)" else "Anti-mati")
@@ -239,7 +249,72 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 4. Aplikasi & Reset
+        // 4. Mode Debug (baca layar & trace filter inDrive)
+        AppCard(padding = 12.dp) {
+            ToggleRow(
+                title = "Mode Debug",
+                subtitle = "Rekam node layar & trace filter inDrive menjadi teks",
+                checked = s.debugMode,
+                badge = if (s.debugMode) "AKTIF" else null,
+                onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
+            )
+            AnimatedVisibility(
+                visible = s.debugMode,
+                enter = expandVertically(tween(140)) + fadeIn(tween(140)),
+                exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
+            ) {
+                val activeDump = if (debugTab == 0) {
+                    AppRepository.lastOrderDebugDump
+                } else {
+                    AppRepository.lastScreenDebugDump
+                }
+                Column {
+                    Spacer(Modifier.height(6.dp))
+                    SegmentedControl(
+                        options = listOf("Order Terakhir", "Layar Terakhir"),
+                        selected = debugTab,
+                        onSelect = { debugTab = it }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 90.dp, max = 210.dp)
+                            .background(c.surface2, RoundedCornerShape(10.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(8.dp)
+                    ) {
+                        Text(
+                            text = activeDump,
+                            color = c.textPrimary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            text = "Salin Teks Debug",
+                            onClick = {
+                                clipboard.setText(AnnotatedString(activeDump))
+                                Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1.4f)
+                        )
+                        SecondaryButton(
+                            text = "Hapus",
+                            onClick = {
+                                AppRepository.clearDebugDump()
+                                Toast.makeText(context, "Log debug dihapus", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(0.7f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Aplikasi & Reset
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {

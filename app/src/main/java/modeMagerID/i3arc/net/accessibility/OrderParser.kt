@@ -2,13 +2,16 @@ package modeMagerID.i3arc.net.accessibility
 
 object OrderParser {
 
-    // Mendukung format: "~6,2 km", "~ 6.2 km", "≈6,2 km", "6,2 km", "850 m", "~2,4 km (5 mnt)", "2,4 km • 6 mnt"
-    private val distanceTokenRegex = Regex(
-        "(?:^|[\\s~≈•·(])([~≈]?\\s*\\d+(?:[.,]\\d+)?)\\s*(km|meter|m)(?![a-zA-Z])",
+    // Awalan jarak penjemputan di inDrive: "-5,6 km", "–5,6 km", "—5,6 km", "~5,6 km", "≈5,6 km"
+    private val prefixChars = setOf('~', '≈', '-', '–', '—')
+
+    // Mendukung format: "-5,6 km", "~6,2 km", "~ 6.2 km", "6,2 km", "850 m", "-2,4 km (5 mnt)", "2,4 km • 6 mnt"
+    private val pureDistanceRegex = Regex(
+        "^[~≈\\-–—]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(km|meter|m)(?:\\s*[•·(].*)?\$",
         RegexOption.IGNORE_CASE
     )
-    private val pureDistanceRegex = Regex(
-        "^[~≈]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(km|meter|m)(?:\\s*[•·(].*)?\$",
+    private val distanceTokenRegex = Regex(
+        "(?:^|[\\s~≈\\-–—•·(])([~≈\\-–—]?\\s*\\d+(?:[.,]\\d+)?)\\s*(km|meter|m)(?![a-zA-Z])",
         RegexOption.IGNORE_CASE
     )
     private val streetKmRegex = Regex("\\b(?:jl|jalan|km)\\.?\\s*\\d+", RegexOption.IGNORE_CASE)
@@ -17,15 +20,20 @@ object OrderParser {
     private val priceOnlyRegex = Regex("^(?:Rp|IDR)\\s?\\.?\\s?\\d[\\d.,]*\$", RegexOption.IGNORE_CASE)
     private val ratingRegex = Regex("(\\d[.,]\\d{1,2})\\s*\\(\\s*(\\d+)\\s*\\)")
 
-    /** "~6,2 km" atau "850 m" atau "2,4 km • 5 mnt" -> meter. Null jika bukan jarak. */
+    private fun hasDistancePrefix(t: String): Boolean =
+        t.isNotEmpty() && prefixChars.contains(t[0])
+
+    /** "-5,6 km", "~6,2 km", "850 m", atau "2,4 km • 5 mnt" -> meter. Null jika bukan jarak. */
     fun parseDistanceM(text: String): Int? {
         val t = text.trim()
         if (t.isEmpty() || t.length > 48) return null
-        val hasTilde = t.startsWith("~") || t.startsWith("≈")
-        if (!hasTilde && streetKmRegex.containsMatchIn(t)) return null
+        val prefixed = hasDistancePrefix(t)
+        if (!prefixed && streetKmRegex.containsMatchIn(t)) return null
 
         val m = pureDistanceRegex.find(t) ?: distanceTokenRegex.find(t) ?: return null
-        val rawNum = m.groupValues[1].replace("~", "").replace("≈", "").trim()
+        val rawNum = m.groupValues[1]
+            .trimStart('~', '≈', '-', '–', '—', ' ')
+            .trim()
         val unit = m.groupValues[2].lowercase()
         return if (unit == "km") {
             val d = rawNum.replace(',', '.').toDoubleOrNull() ?: return null
@@ -38,13 +46,13 @@ object OrderParser {
         }
     }
 
-    /** True jika teks merupakan jarak eksplisit berawalan "~" atau "≈". */
+    /** True jika teks merupakan jarak penjemputan eksplisit berawalan "-", "–", "~", atau "≈". */
     fun isExplicitPickupDistance(text: String): Boolean {
         val t = text.trim()
-        return (t.startsWith("~") || t.startsWith("≈")) && parseDistanceM(t) != null
+        return hasDistancePrefix(t) && parseDistanceM(t) != null
     }
 
-    /** True jika teks merupakan indikator jarak (dengan atau tanpa "~"). */
+    /** True jika teks merupakan indikator jarak (dengan atau tanpa awalan "-" / "~"). */
     fun isPickupDistanceText(text: String): Boolean {
         val t = text.trim()
         if (t.length > 36) return false
@@ -53,8 +61,8 @@ object OrderParser {
 
     /**
      * Ambil jarak penjemputan dari daftar node:
-     * 1) Prioritaskan node berawalan "~" / "≈" (jarak jemput eksplisit inDrive).
-     * 2) Jika tidak ada "~", ambil indikator jarak paling atas di kartu/layar.
+     * 1) Prioritaskan node berawalan "-", "–", "~", atau "≈" (jarak jemput eksplisit inDrive).
+     * 2) Jika tidak ada awalan, ambil indikator jarak paling atas di kartu/layar.
      */
     fun findPickupDistanceM(items: List<NodeItem>): Int? {
         val explicit = items.firstNotNullOfOrNull { item ->

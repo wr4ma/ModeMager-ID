@@ -19,5 +19,6 @@ data class AppSettings(
     val addressKeyword: String = "",
     val addressBlacklistFilter: Boolean = false,
     val addressBlacklist: String = "",
-    val floatingPanel: Boolean = true
+    val floatingPanel: Boolean = true,
+    val debugMode: Boolean = false
 )

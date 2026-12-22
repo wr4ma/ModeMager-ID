@@ -276,6 +276,7 @@ class FloatingPanelService : Service() {
         if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
             features.add("Blacklist: " + AddressTemplates.count(s.addressBlacklist))
         }
+        if (s.debugMode) features.add("Mode Debug")
         val featuresStr = if (features.isEmpty()) {
             "Tidak ada filter aktif"
         } else {

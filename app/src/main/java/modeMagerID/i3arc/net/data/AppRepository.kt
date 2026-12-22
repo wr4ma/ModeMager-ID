@@ -23,6 +23,12 @@ object AppRepository {
     var lastDump by mutableStateOf("Belum ada data. Buka inDrive sebentar lalu kembali ke sini.")
         private set
 
+    var lastOrderDebugDump by mutableStateOf("Belum ada snapshot order. Aktifkan Mode Debug lalu buka inDrive saat order muncul.")
+        private set
+
+    var lastScreenDebugDump by mutableStateOf("Belum ada snapshot layar. Aktifkan Mode Debug lalu buka inDrive.")
+        private set
+
     private var appContext: Context? = null
     private var initialized = false
 
@@ -65,5 +71,17 @@ object AppRepository {
 
     fun updateDump(text: String) {
         lastDump = text
+    }
+
+    fun updateDebugDump(text: String, isOrderScreen: Boolean) {
+        lastScreenDebugDump = text
+        if (isOrderScreen) {
+            lastOrderDebugDump = text
+        }
+    }
+
+    fun clearDebugDump() {
+        lastOrderDebugDump = "Log order dibersihkan."
+        lastScreenDebugDump = "Log layar dibersihkan."
     }
 }

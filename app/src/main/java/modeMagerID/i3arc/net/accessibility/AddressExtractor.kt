@@ -7,7 +7,8 @@ object AddressExtractor {
 
     private val uiPhrases = listOf(
         "terima", "accept", "tawarkan", "permintaan", "lihat ", "kurir", "pengiriman",
-        "transportasi", "menit", "tawar", "batal", "tolak", "lewati", "bonus", "rating"
+        "transportasi", "menit", "tawar", "batal", "tolak", "lewati", "bonus", "rating",
+        "perbaiki masalah", "learn how", "qris"
     )
 
     fun isAddressLike(text: String): Boolean {

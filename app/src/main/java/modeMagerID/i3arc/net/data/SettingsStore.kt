@@ -31,7 +31,8 @@ object SettingsStore {
             addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             addressBlacklistFilter = p.getBoolean("addressBlacklistFilter", d.addressBlacklistFilter),
             addressBlacklist = p.getString("addressBlacklist", d.addressBlacklist) ?: d.addressBlacklist,
-            floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel)
+            floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
+            debugMode = p.getBoolean("debugMode", d.debugMode)
         )
     }
 
@@ -63,6 +64,7 @@ object SettingsStore {
             .putBoolean("addressBlacklistFilter", s.addressBlacklistFilter)
             .putString("addressBlacklist", s.addressBlacklist)
             .putBoolean("floatingPanel", s.floatingPanel)
+            .putBoolean("debugMode", s.debugMode)
             .apply()
     }
 }
