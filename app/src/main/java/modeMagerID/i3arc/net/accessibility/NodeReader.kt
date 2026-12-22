@@ -6,12 +6,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class NodeItem(val node: AccessibilityNodeInfo, val text: String, val bounds: Rect)
+data class NodeItem(
+    val node: AccessibilityNodeInfo,
+    val text: String,
+    val bounds: Rect,
+    val viewId: String = ""
+)
 
 object NodeReader {
 
-    private const val MAX_ITEMS = 450
-    private const val MAX_DEPTH = 45
+    private const val MAX_ITEMS = 500
+    private const val MAX_DEPTH = 48
+
+    fun shortViewId(node: AccessibilityNodeInfo): String =
+        (node.viewIdResourceName ?: "").substringAfterLast('/')
 
     fun textOf(node: AccessibilityNodeInfo): String {
         val t = node.text?.toString()
@@ -42,7 +50,7 @@ object NodeReader {
         }
         val t = textOf(node)
         if (t.isNotEmpty() && (hasBox || node.isVisibleToUser)) {
-            out.add(NodeItem(node, t, r))
+            out.add(NodeItem(node, t, r, shortViewId(node)))
         }
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
@@ -51,10 +59,10 @@ object NodeReader {
     }
 
     /** Gabungkan seluruh teks di dalam satu subtree (misal tombol yang terdiri dari beberapa TextView). */
-    fun combinedSubtreeText(node: AccessibilityNodeInfo, maxDepth: Int = 6): String {
+    fun combinedSubtreeText(node: AccessibilityNodeInfo, maxDepth: Int = 8): String {
         val parts = ArrayList<String>()
         fun walk(n: AccessibilityNodeInfo, d: Int) {
-            if (d > maxDepth || parts.size >= 12) return
+            if (d > maxDepth || parts.size >= 14) return
             val t = textOf(n)
             if (t.isNotEmpty() && (parts.isEmpty() || parts.last() != t)) {
                 parts.add(t)
@@ -119,10 +127,10 @@ object NodeReader {
         for ((wIdx, root) in roots.withIndex()) {
             sb.append("--- Window #").append(wIdx).append(" ---\n")
             fun walk(n: AccessibilityNodeInfo, depth: Int) {
-                if (totalLines >= 360 || depth > MAX_DEPTH) return
+                if (totalLines >= 380 || depth > MAX_DEPTH) return
                 val t = n.text?.toString() ?: ""
                 val d = n.contentDescription?.toString() ?: ""
-                val vid = (n.viewIdResourceName ?: "").substringAfterLast('/')
+                val vid = shortViewId(n)
                 if (t.isNotEmpty() || d.isNotEmpty() || vid.isNotEmpty() || n.isClickable) {
                     val r = Rect()
                     n.getBoundsInScreen(r)

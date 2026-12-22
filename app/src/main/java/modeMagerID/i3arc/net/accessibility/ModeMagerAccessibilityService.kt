@@ -32,17 +32,17 @@ import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
-private const val EVENT_DELAY_MS = 120L
-private const val DETAIL_CLICK_COOLDOWN_MS = 900L
-private const val OFFER_CLICK_COOLDOWN_MS = 2500L
-private const val ROW_CLICK_COOLDOWN_MS = 1800L
-private const val CLICK_WINDOW_MS = 12000L
-private const val ORDER_RETRY_MS = 280L
+private const val EVENT_DELAY_MS = 90L
+private const val DETAIL_CLICK_COOLDOWN_MS = 450L
+private const val OFFER_CLICK_COOLDOWN_MS = 900L
+private const val ROW_CLICK_COOLDOWN_MS = 950L
+private const val CLICK_WINDOW_MS = 9000L
+private const val ORDER_RETRY_MS = 220L
 private const val ORDER_WATCH_MS = 25000L
 private const val RECORD_COOLDOWN_MS = 30000L
-private const val SKIP_COOLDOWN_MS = 8000L
+private const val SKIP_COOLDOWN_MS = 6000L
 private const val DUMP_INTERVAL_MS = 4000L
-private const val DEBUG_DUMP_INTERVAL_MS = 900L
+private const val DEBUG_DUMP_INTERVAL_MS = 750L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
@@ -78,13 +78,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
             urgent = false
             try {
-                processScreen()
+                processScreen(forceDebugImmediate = false)
             } catch (_: Exception) {
                 // Fail-safe
             }
             val cost = SystemClock.elapsedRealtime() - start
             if (cost > 150L && !urgent) {
-                nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 400L)
+                nextAllowedAt = SystemClock.elapsedRealtime() + minOf(cost * 2, 350L)
             }
         }
     }
@@ -145,7 +145,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             handler.removeCallbacks(task)
             pending = false
             nextAllowedAt = 0L
-            task.run()
+            try {
+                processScreen(forceDebugImmediate = true)
+            } catch (_: Exception) {
+            }
             return
         }
         if (!pending) {
@@ -191,7 +194,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return out
     }
 
-    private fun processScreen() {
+    private fun processScreen(forceDebugImmediate: Boolean) {
         val roots = findInDriveRoots()
         if (roots.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
@@ -205,6 +208,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
 
         var hasOrderContent = false
+        val anyAcceptBtn = findAcceptButton(allItems)
 
         if (AppRepository.monitoring) {
             var handledAny = false
@@ -217,21 +221,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 if (windowItems.isEmpty()) continue
 
                 val texts = windowItems.map { it.text }
-                val type = detectType(texts)
                 val acceptBtn = findAcceptButton(windowItems)
 
                 if (acceptBtn != null) {
                     handledAny = true
                     onDetailWindow = true
                     hasOrderContent = true
+                    val type = detectType(texts)
                     needsRetry = handleDetail(windowItems, allItems, texts, acceptBtn, type, s, debugTrace)
                     break
                 }
             }
 
             if (!onDetailWindow) {
-                val type = detectType(allItems.map { it.text })
-                val listResult = handleList(allItems, type, s, debugTrace)
+                val listResult = handleList(roots, allItems, s, debugTrace)
                 handledAny = listResult.first
                 needsRetry = listResult.second
                 if (handledAny) hasOrderContent = true
@@ -248,25 +251,37 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 }
             }
         } else if (s.debugMode) {
-            // Meski monitoring OFF, Mode Debug tetap menganalisis layar inDrive agar bisa diinspeksi.
             val texts = allItems.map { it.text }
-            val acceptBtn = findAcceptButton(allItems)
             val dist = OrderParser.findPickupDistanceM(allItems)
-            val price = texts.firstNotNullOfOrNull { if (OrderParser.isPriceText(it)) OrderParser.parsePriceRp(it) else null }
-            val rating = OrderParser.parseRating(texts.joinToString(" "))
-            if (acceptBtn != null || dist != null || price != null) {
+            val price = extractBasePrice(allItems, anyAcceptBtn)
+            val rating = extractRating(allItems, texts)
+            if (anyAcceptBtn != null || dist != null || price != null) {
                 hasOrderContent = true
                 debugTrace?.apply {
                     append("[PREVIEW MONITOR OFF] price=").append(price)
                     append(" distM=").append(dist)
                     append(" rating=").append(rating)
-                    append(" acceptBtn=").append(acceptBtn?.text)
+                    append(" acceptBtn=").append(anyAcceptBtn?.text)
                     append('\n')
                 }
             }
         }
 
-        if (s.debugMode && (hasOrderContent || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
+        // Pastikan jendela detail / lelang selalu terdeteksi sebagai layar order di Mode Debug
+        if (!hasOrderContent && s.debugMode) {
+            val joined = allItems.joinToString(" ") { it.text }.lowercase()
+            if (anyAcceptBtn != null ||
+                joined.contains("tawarkan") ||
+                joined.contains("batalkan") ||
+                joined.contains("jemput") ||
+                joined.contains("tunai") ||
+                joined.contains("qris")
+            ) {
+                hasOrderContent = true
+            }
+        }
+
+        if (s.debugMode && (forceDebugImmediate || hasOrderContent || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
             lastDebugDumpAt = now
             val report = buildDebugReport(roots, allItems, s, debugTrace?.toString() ?: "")
             AppRepository.updateDebugDump(report, isOrderScreen = hasOrderContent)
@@ -306,8 +321,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             sb.append(trace.trimEnd()).append('\n')
         }
         sb.append("\n=== FLAT ITEMS (${allItems.size}) ===\n")
-        allItems.take(80).forEachIndexed { idx, item ->
-            sb.append(idx).append(". \"").append(item.text.replace('\n', ' ')).append("\" ")
+        allItems.take(90).forEachIndexed { idx, item ->
+            sb.append(idx).append(". ")
+            if (item.viewId.isNotEmpty()) sb.append('#').append(item.viewId).append(' ')
+            sb.append('"').append(item.text.replace('\n', ' ')).append("\" ")
                 .append(item.bounds.left).append(',').append(item.bounds.top)
                 .append('-').append(item.bounds.right).append(',').append(item.bounds.bottom)
                 .append('\n')
@@ -319,7 +336,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private fun findAcceptButton(items: List<NodeItem>): NodeItem? {
         for (item in items) {
-            if (OrderParser.isAcceptButtonText(item.text)) {
+            val idMatch = item.viewId.contains("accept", ignoreCase = true) &&
+                !item.viewId.contains("cashless", ignoreCase = true)
+            if (OrderParser.isAcceptButtonText(item.text) || idMatch) {
                 val clickableParent = findClickableAncestor(item.node)
                 if (clickableParent != null) {
                     val combined = NodeReader.combinedSubtreeText(clickableParent)
@@ -327,7 +346,28 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     clickableParent.getBoundsInScreen(rect)
                     val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
                     val bestText = if (combined.isNotBlank()) combined else item.text
-                    return NodeItem(clickableParent, bestText, bestRect)
+                    if (!bestText.contains("accept qris", ignoreCase = true)) {
+                        return NodeItem(clickableParent, bestText, bestRect, NodeReader.shortViewId(clickableParent))
+                    }
+                } else if (OrderParser.isAcceptButtonText(item.text)) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
+    private fun findSubmitOfferButton(items: List<NodeItem>): NodeItem? {
+        for (item in items) {
+            if (OrderParser.isSubmitOfferButtonText(item.text)) {
+                val clickableParent = findClickableAncestor(item.node)
+                if (clickableParent != null) {
+                    val combined = NodeReader.combinedSubtreeText(clickableParent)
+                    val rect = Rect()
+                    clickableParent.getBoundsInScreen(rect)
+                    val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
+                    val bestText = if (combined.isNotBlank()) combined else item.text
+                    return NodeItem(clickableParent, bestText, bestRect, NodeReader.shortViewId(clickableParent))
                 }
                 return item
             }
@@ -338,7 +378,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun findClickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var cur: AccessibilityNodeInfo? = node
         var up = 0
-        while (cur != null && up < 6) {
+        while (cur != null && up < 10) {
             if (cur.isClickable && cur.isEnabled) return cur
             cur = cur.parent
             up++
@@ -358,6 +398,37 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun extractBasePrice(items: List<NodeItem>, acceptBtn: NodeItem?): Int? {
+        val byId = items.firstNotNullOfOrNull { item ->
+            if (item.viewId.contains("stage_price", ignoreCase = true) ||
+                item.viewId.contains("order_price", ignoreCase = true)
+            ) {
+                OrderParser.parsePriceRp(item.text)
+            } else {
+                null
+            }
+        }
+        if (byId != null) return byId
+        if (acceptBtn != null) {
+            val fromBtn = OrderParser.parsePriceRp(acceptBtn.text)
+            if (fromBtn != null) return fromBtn
+        }
+        val standalone = items.filter { OrderParser.isPriceText(it.text) }
+            .mapNotNull { OrderParser.parsePriceRp(it.text) }
+        return standalone.minOrNull()
+    }
+
+    private fun extractRating(items: List<NodeItem>, texts: List<String>): Pair<Double, Int>? {
+        val ratingNode = items.firstOrNull { it.viewId.contains("textview_rating", ignoreCase = true) && !it.viewId.contains("rides_done", ignoreCase = true) }
+        val ridesNode = items.firstOrNull { it.viewId.contains("rides_done", ignoreCase = true) }
+        if (ratingNode != null) {
+            val r = ratingNode.text.replace(',', '.').toDoubleOrNull()
+            val c = ridesNode?.text?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+            if (r != null && r in 0.0..5.0) return Pair(r, c)
+        }
+        return OrderParser.parseRating(texts.joinToString(" "))
+    }
+
     private fun evaluateOrder(order: ScreenOrder, s: AppSettings): Pair<OrderStatus, String> {
         if (s.distanceFilter) {
             val dist = order.pickupDistanceM
@@ -375,7 +446,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(decision.status, decision.reason)
     }
 
-    // Layar detail / jendela lelangan order.
+    // Layar detail / jendela terima order & lelangan.
     private fun handleDetail(
         windowItems: List<NodeItem>,
         allItems: List<NodeItem>,
@@ -385,20 +456,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         s: AppSettings,
         debugTrace: StringBuilder?
     ): Boolean {
-        val standalonePrices = texts.filter { OrderParser.isPriceText(it) }
-            .mapNotNull { OrderParser.parsePriceRp(it) }
-        val price = OrderParser.parsePriceRp(button.text) ?: standalonePrices.firstOrNull()
-
-        val rating = OrderParser.parseRating(texts.joinToString(" "))
-            ?: OrderParser.parseRating(allItems.joinToString(" ") { it.text })
+        val price = extractBasePrice(windowItems, button) ?: extractBasePrice(allItems, button)
+        val rating = extractRating(windowItems, texts)
+            ?: extractRating(allItems, allItems.map { it.text })
 
         var distance = OrderParser.findPickupDistanceM(windowItems)
             ?: OrderParser.findPickupDistanceM(allItems)
         if (distance == null) {
             val cached = lastClickedListOrder
             if (cached != null &&
-                SystemClock.elapsedRealtime() - lastClickedListAt < 8000L &&
-                cached.priceRp == price
+                SystemClock.elapsedRealtime() - lastClickedListAt < 10000L &&
+                (cached.priceRp == price || price == null)
             ) {
                 distance = cached.pickupDistanceM
             }
@@ -419,19 +487,29 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         if (status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
-                val offer = findHighestOffer(windowItems, price)
-                if (offer == null) {
-                    reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
-                    needsRetry = true
-                } else {
-                    val gate = clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 4)
+                val submitOfferBtn = findSubmitOfferButton(windowItems) ?: findSubmitOfferButton(allItems)
+                val offer = findHighestOffer(windowItems, price, button)
+                    ?: findHighestOffer(allItems, price, button)
+
+                if (offer != null) {
+                    val gate = clickGate("tawar|" + sig, OFFER_CLICK_COOLDOWN_MS, 5)
                     if (gate.first == 0) {
                         val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
-                        val clicked = clickNode(offer.node, offer.bounds, forceGesture = gate.second > 1)
+                        val clickableChip = findClickableAncestor(offer.node) ?: offer.node
+                        val clicked = clickNode(clickableChip, offer.bounds, forceGesture = gate.second > 1)
+                        // Jika ada tombol submit tawaran terpisah (2-langkah), klik juga setelah jeda singkat
+                        if (clicked && submitOfferBtn != null) {
+                            handler.postDelayed({
+                                try {
+                                    clickNode(submitOfferBtn.node, submitOfferBtn.bounds, forceGesture = true)
+                                } catch (_: Exception) {
+                                }
+                            }, 160L)
+                        }
                         reason = if (clicked) {
                             "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
                         } else {
-                            "Lolos, tetapi klik gagal"
+                            "Lolos, tetapi klik tawaran gagal"
                         }
                         needsRetry = true
                     } else if (gate.first == 1) {
@@ -439,15 +517,27 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     } else {
                         needsRetry = false
                     }
+                } else if (submitOfferBtn != null) {
+                    val gate = clickGate("tawar_sub|" + sig, OFFER_CLICK_COOLDOWN_MS, 4)
+                    if (gate.first == 0) {
+                        val clicked = clickNode(submitOfferBtn.node, submitOfferBtn.bounds, forceGesture = gate.second > 1)
+                        reason = if (clicked) "Lolos, tombol Tawarkan diklik" else "Lolos, klik Tawarkan gagal"
+                        needsRetry = true
+                    } else {
+                        needsRetry = gate.first == 1
+                    }
+                } else {
+                    reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
+                    needsRetry = true
                 }
             } else if (OrderFilterEngine.isAuctionAllowed(s)) {
-                val gate = clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 5)
+                val gate = clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 6)
                 if (gate.first == 0) {
                     val clicked = clickNode(button.node, button.bounds, forceGesture = gate.second > 1)
                     reason = if (clicked) {
                         "Lolos, Terima diklik otomatis"
                     } else {
-                        "Lolos, tetapi klik gagal"
+                        "Lolos, tetapi klik Terima gagal"
                     }
                     needsRetry = true
                 } else if (gate.first == 1) {
@@ -474,69 +564,121 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return needsRetry
     }
 
-    private fun findHighestOffer(all: List<NodeItem>, primary: Int?): NodeItem? {
+    private fun findHighestOffer(all: List<NodeItem>, primary: Int?, acceptBtn: NodeItem?): NodeItem? {
         val header = all.firstOrNull {
             it.text.contains("Tawarkan ongkos", ignoreCase = true) ||
-                it.text.contains("Tawarkan harga", ignoreCase = true)
+                it.text.contains("Tawarkan harga", ignoreCase = true) ||
+                it.text.contains("Tawarkan tarif", ignoreCase = true) ||
+                it.text.contains("Naikkan", ignoreCase = true) ||
+                it.text.contains("Offer your fare", ignoreCase = true)
         }
         val candidates = all.filter { item ->
+            if (acceptBtn != null && item.bounds == acceptBtn.bounds) return@filter false
             val v = OrderParser.parsePriceRp(item.text)
             OrderParser.isPriceText(item.text) &&
                 v != null &&
                 (primary == null || v > primary) &&
-                (header == null || item.bounds.top >= header.bounds.bottom - 5)
+                (header == null || item.bounds.top >= header.bounds.bottom - 12)
         }
         return candidates.maxWithOrNull(
             compareBy<NodeItem>({ OrderParser.parsePriceRp(it.text) ?: 0 }, { it.bounds.right })
         )
     }
 
-    private enum class AnchorKind { EXPLICIT_DIST, PURE_DIST, PRICE }
+    private class OrderCard(
+        val containerNode: AccessibilityNodeInfo,
+        val bounds: Rect,
+        val items: List<NodeItem>,
+        val texts: List<String>
+    )
+
+    private fun collectOrderCards(roots: List<AccessibilityNodeInfo>, allItems: List<NodeItem>): List<OrderCard> {
+        val dm = resources.displayMetrics
+        val cards = ArrayList<OrderCard>()
+        val seenBounds = HashSet<String>()
+
+        // 1. Cari langsung container kartu order resmi inDrive (`item_order_container`)
+        fun walkContainers(n: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 35 || cards.size >= 25) return
+            val vid = NodeReader.shortViewId(n)
+            if (vid == "item_order_container") {
+                val r = Rect()
+                n.getBoundsInScreen(r)
+                val key = "${r.left},${r.top},${r.right},${r.bottom}"
+                if (r.width() > 0 && r.height() > 40 && !seenBounds.contains(key)) {
+                    val items = ArrayList<NodeItem>()
+                    NodeReader.collect(n, items, dm.widthPixels, dm.heightPixels)
+                    if (items.isNotEmpty()) {
+                        seenBounds.add(key)
+                        cards.add(OrderCard(n, r, items, items.map { it.text }))
+                    }
+                }
+                return
+            }
+            for (i in 0 until n.childCount) {
+                val c = n.getChild(i) ?: continue
+                walkContainers(c, depth + 1)
+            }
+        }
+        for (r in roots) {
+            walkContainers(r, 0)
+        }
+
+        // 2. Fallback berbasis anchor jarak (baik berawalan ~/- maupun tanpa awalan) atau harga
+        val distanceAnchors = allItems.filter { OrderParser.isPickupDistanceText(it.text) }
+        val anchors = if (distanceAnchors.isNotEmpty()) {
+            distanceAnchors
+        } else {
+            allItems.filter { OrderParser.isPriceText(it.text) }
+        }
+
+        for (anchor in anchors) {
+            val alreadyCovered = cards.any { c ->
+                anchor.bounds.centerY() in c.bounds.top..c.bounds.bottom
+            }
+            if (alreadyCovered) continue
+
+            val row = rowInfo(anchor.node)
+            val rb = row.bounds ?: anchor.bounds
+            val key = "${rb.left},${rb.top},${rb.right},${rb.bottom}"
+            if (!seenBounds.contains(key) && row.items.isNotEmpty()) {
+                seenBounds.add(key)
+                cards.add(OrderCard(row.containerNode, rb, row.items, row.texts))
+            }
+        }
+
+        return cards.sortedBy { it.bounds.top }
+    }
 
     // Layar daftar order.
     private fun handleList(
+        roots: List<AccessibilityNodeInfo>,
         all: List<NodeItem>,
-        type: OrderType,
         s: AppSettings,
         debugTrace: StringBuilder?
     ): Pair<Boolean, Boolean> {
-        val explicitItems = all.filter { OrderParser.isExplicitPickupDistance(it.text) }
-        val pureDistItems = if (explicitItems.isEmpty()) {
-            all.filter { OrderParser.isPickupDistanceText(it.text) }
-        } else {
-            emptyList()
-        }
-        val priceItems = if (explicitItems.isEmpty() && pureDistItems.isEmpty()) {
-            all.filter { OrderParser.isPriceText(it.text) }
-        } else {
-            emptyList()
-        }
+        val cards = collectOrderCards(roots, all)
+        if (cards.isEmpty()) return Pair(false, false)
 
-        val (anchors, kind) = when {
-            explicitItems.isNotEmpty() -> Pair(explicitItems, AnchorKind.EXPLICIT_DIST)
-            pureDistItems.isNotEmpty() -> Pair(pureDistItems, AnchorKind.PURE_DIST)
-            priceItems.isNotEmpty() -> Pair(priceItems, AnchorKind.PRICE)
-            else -> return Pair(false, false)
-        }
+        val dm = resources.displayMetrics
+        // Area aman daftar order (hindari toolbar atas & bottom navigation bar)
+        val safeListTop = (dm.heightPixels * 0.085f).toInt()
+        val safeListBottom = (dm.heightPixels * 0.895f).toInt()
 
         var clickedOne = false
         var needsRetry = false
-        for ((idx, anchor) in anchors.withIndex()) {
-            if (clickedOne) break
 
-            val row = rowInfo(anchor.node, kind)
-            val rowTexts = row.texts
-            val rowBounds = row.bounds
-            val price = rowTexts.firstNotNullOfOrNull {
-                if (OrderParser.isPriceText(it)) OrderParser.parsePriceRp(it) else null
-            }
-            val rating = OrderParser.parseRating(rowTexts.joinToString(" "))
-            val distance = OrderParser.findPickupDistanceM(row.items)
-                ?: if (kind != AnchorKind.PRICE) OrderParser.parseDistanceM(anchor.text) else null
+        for ((idx, card) in cards.withIndex()) {
+            val rowTexts = card.texts
+            val rowBounds = card.bounds
+            val type = detectType(rowTexts)
+            val price = extractBasePrice(card.items, null)
+            val rating = extractRating(card.items, rowTexts)
+            val distance = OrderParser.findPickupDistanceM(card.items)
 
             val order = ScreenOrder(
                 price, distance, rating?.first, rating?.second, type, rowTexts.joinToString(" "),
-                destinationText = AddressExtractor.destination(row.items)
+                destinationText = AddressExtractor.destination(card.items)
             )
             val eval = evaluateOrder(order, s)
             val status = eval.first
@@ -545,16 +687,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
             if (status == OrderStatus.UNREADABLE) {
                 needsRetry = true
-            } else if (status == OrderStatus.PASSED) {
+            } else if (status == OrderStatus.PASSED && !clickedOne) {
                 val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
-                    findAcceptButton(row.items)
+                    findAcceptButton(card.items)
                 } else {
                     null
                 }
-                val gate = clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 4)
+                val gate = clickGate("row|" + sig, ROW_CLICK_COOLDOWN_MS, 5)
                 if (gate.first == 0) {
-                    val targetNode = inlineAccept?.node ?: row.containerNode
-                    val targetBounds = inlineAccept?.bounds ?: rowBounds ?: anchor.bounds
+                    val targetNode = inlineAccept?.node ?: findInfoClickTarget(card)
+                    val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, dm.widthPixels)
                     if (clickNode(targetNode, targetBounds, forceGesture = gate.second > 1)) {
                         clickedOne = true
                         needsRetry = true
@@ -570,10 +712,18 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         needsRetry = true
                     }
                 } else if (gate.first == 1) {
+                    // Sedang cooldown pada kartu ini; lanjut cek kartu berikutnya di daftar
                     needsRetry = true
                 }
             } else if (status == OrderStatus.REJECTED && s.autoSkipOrder) {
-                if (rowBounds != null && canSkip("skip|" + sig)) {
+                val hideBtn = card.items.firstOrNull {
+                    it.viewId.contains("options_container_hide", ignoreCase = true) ||
+                        it.text.equals("Sembunyikan", ignoreCase = true)
+                }
+                if (hideBtn != null && hideBtn.bounds.left < dm.widthPixels) {
+                    clickNode(hideBtn.node, hideBtn.bounds, forceGesture = false)
+                    reason += " (disembunyikan)"
+                } else if (rowBounds.centerY() in safeListTop..safeListBottom && canSkip("skip|" + sig)) {
                     reason = if (swipeRight(rowBounds)) {
                         reason + " (order di-skip otomatis)"
                     } else {
@@ -583,8 +733,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             }
 
             debugTrace?.apply {
-                append("[LIST #").append(idx).append("] anchor=\"").append(anchor.text)
-                append("\" price=").append(price)
+                append("[LIST #").append(idx).append("] bounds=").append(rowBounds.top).append('-').append(rowBounds.bottom)
+                append(" price=").append(price)
                 append(" distM=").append(distance)
                 append(" rating=").append(rating)
                 append(" dest=\"").append(order.destinationText).append('"')
@@ -597,6 +747,25 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(true, needsRetry)
     }
 
+    /** Pilih node info di dalam kartu agar tidak mengenai tombol titik tiga atau avatar. */
+    private fun findInfoClickTarget(card: OrderCard): AccessibilityNodeInfo {
+        val infoNode = card.items.firstOrNull {
+            it.viewId == "item_order_container_info" ||
+                it.viewId == "info_textview_stage_price_view" ||
+                it.viewId == "order_info_textview_to_addresses"
+        }?.node
+        return infoNode ?: card.containerNode
+    }
+
+    /** Pastikan koordinat tap jatuh di tengah area info kartu dan tidak menabrak bottom bar / menu 3 titik. */
+    private fun safeCardTapBounds(row: Rect, safeTop: Int, safeBottom: Int, screenW: Int): Rect {
+        val left = maxOf(row.left, (screenW * 0.16f).toInt())
+        val right = minOf(row.right, (screenW * 0.88f).toInt())
+        val top = row.top.coerceIn(safeTop, safeBottom - 10)
+        val bottom = row.bottom.coerceIn(top + 10, safeBottom)
+        return Rect(left, top, maxOf(left + 10, right), bottom)
+    }
+
     private class RowData(
         val texts: List<String>,
         val bounds: Rect?,
@@ -604,19 +773,22 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val containerNode: AccessibilityNodeInfo
     )
 
-    private fun rowInfo(start: AccessibilityNodeInfo, kind: AnchorKind): RowData {
+    private fun rowInfo(start: AccessibilityNodeInfo): RowData {
         var bestTexts = NodeReader.subtreeTexts(start)
         var bestNode: AccessibilityNodeInfo = start
         var cur = start.parent
         var up = 0
-        while (cur != null && up < 8) {
-            val t = NodeReader.subtreeTexts(cur)
-            val anchorCount = when (kind) {
-                AnchorKind.EXPLICIT_DIST -> t.count { OrderParser.isExplicitPickupDistance(it) }
-                AnchorKind.PURE_DIST -> t.count { OrderParser.isPickupDistanceText(it) }
-                AnchorKind.PRICE -> t.count { OrderParser.isPriceText(it) }
+        while (cur != null && up < 12) {
+            val vid = NodeReader.shortViewId(cur)
+            if (vid == "item_order_container") {
+                bestTexts = NodeReader.subtreeTexts(cur)
+                bestNode = cur
+                break
             }
-            if (anchorCount > 1) break
+            val t = NodeReader.subtreeTexts(cur)
+            val distCount = t.count { OrderParser.isPickupDistanceText(it) }
+            val priceCount = t.count { OrderParser.isPriceText(it) }
+            if (distCount > 1 || priceCount > 1) break
             bestTexts = t
             bestNode = cur
             cur = cur.parent
@@ -669,12 +841,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (bounds.height() <= 0) return false
         val screenW = resources.displayMetrics.widthPixels.toFloat()
         val y = bounds.exactCenterY()
-        val startX = screenW * 0.12f
-        val endX = screenW * 0.88f
+        val startX = screenW * 0.14f
+        val endX = screenW * 0.86f
         val path = Path()
         path.moveTo(startX, y)
         path.lineTo(endX, y)
-        val stroke = GestureDescription.StrokeDescription(path, 0, 220)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 200)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
@@ -707,7 +879,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (!forceGesture) {
             var cur: AccessibilityNodeInfo? = node
             var up = 0
-            while (cur != null && up < 8) {
+            while (cur != null && up < 10) {
                 if (cur.isClickable && cur.isEnabled) {
                     if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
                 }
@@ -717,16 +889,21 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
         val r = Rect()
         node.getBoundsInScreen(r)
-        val target = if (r.width() > 0 && r.height() > 0) r else (fallbackBounds ?: return false)
-        if (target.width() <= 0 || target.height() <= 0) return false
+        val target = if (fallbackBounds != null && fallbackBounds.width() > 0 && fallbackBounds.height() > 0) {
+            fallbackBounds
+        } else if (r.width() > 0 && r.height() > 0) {
+            r
+        } else {
+            return false
+        }
 
         val dm = resources.displayMetrics
-        val cx = target.exactCenterX().coerceIn(2f, (dm.widthPixels - 2).toFloat())
-        val cy = target.exactCenterY().coerceIn(2f, (dm.heightPixels - 2).toFloat())
+        val cx = target.exactCenterX().coerceIn(4f, (dm.widthPixels - 4).toFloat())
+        val cy = target.exactCenterY().coerceIn(4f, (dm.heightPixels - 4).toFloat())
 
         val path = Path()
         path.moveTo(cx, cy)
-        val stroke = GestureDescription.StrokeDescription(path, 0, 55)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 50)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
     }
