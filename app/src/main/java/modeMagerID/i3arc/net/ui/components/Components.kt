@@ -2,6 +2,7 @@ package modeMagerID.i3arc.net.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -57,22 +58,23 @@ fun formatRupiah(value: Int): String = "Rp" + groupThousands(value)
 
 fun formatMeters(value: Int): String = groupThousands(value) + " m"
 
-private val OnAccent = Color(0xFF0E1210)
+private val OnAccent = Color(0xFF060908)
+private val TermCardShape = RoundedCornerShape(8.dp)
+private val TermControlShape = RoundedCornerShape(6.dp)
 
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 14.dp,
+    padding: Dp = 13.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = ModeTheme.colors
-    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
+            .clip(TermCardShape)
             .background(c.surface)
-            .border(1.dp, c.border, shape)
+            .border(1.dp, c.border, TermCardShape)
             .padding(padding),
         content = content
     )
@@ -81,12 +83,23 @@ fun AppCard(
 @Composable
 fun SectionTitle(text: String) {
     val c = ModeTheme.colors
-    Text(
-        text = text,
-        color = c.textPrimary,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "// ",
+            color = c.cyan,
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = text.uppercase(),
+            color = c.textPrimary,
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp
+        )
+    }
 }
 
 @Composable
@@ -104,8 +117,8 @@ fun LineDivider() {
 fun StatusDot(color: Color) {
     Box(
         modifier = Modifier
-            .size(8.dp)
-            .background(color, CircleShape)
+            .size(7.dp)
+            .background(color, RoundedCornerShape(2.dp))
     )
 }
 
@@ -114,15 +127,21 @@ fun StatusPill(text: String, color: Color) {
     val c = ModeTheme.colors
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(TermControlShape)
             .background(c.surface2)
-            .border(1.dp, c.border, RoundedCornerShape(50))
-            .padding(horizontal = 11.dp, vertical = 5.dp),
+            .border(1.dp, c.border, TermControlShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(color)
         Spacer(Modifier.width(7.dp))
-        Text(text = text, color = c.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = text,
+            color = c.textPrimary,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -130,18 +149,27 @@ fun StatusPill(text: String, color: Color) {
 fun StatusChip(label: String, ok: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val c = ModeTheme.colors
     val dot = if (ok) c.success else c.error
+    val borderCol = if (ok) c.border else c.error.copy(alpha = 0.55f)
     val mod = modifier
-        .clip(RoundedCornerShape(12.dp))
+        .clip(TermControlShape)
         .background(c.surface2)
+        .border(1.dp, borderCol, TermControlShape)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(horizontal = 10.dp, vertical = 8.dp)
+        .padding(horizontal = 9.dp, vertical = 7.dp)
     Row(
         modifier = mod,
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(dot)
-        Spacer(Modifier.width(7.dp))
-        Text(text = label, color = c.textPrimary, fontSize = 12.sp, maxLines = 1)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label.uppercase(),
+            color = c.textPrimary,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
@@ -155,7 +183,8 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
         Text(
             text = label,
             color = c.textSecondary,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
             modifier = Modifier.weight(1f)
         )
         StatusDot(if (ok) c.success else c.error)
@@ -163,7 +192,8 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
         Text(
             text = if (ok) okText else offText,
             color = c.textPrimary,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium
         )
     }
@@ -186,23 +216,30 @@ fun ToggleRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = title, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    text = title,
+                    color = c.textPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 if (!badge.isNullOrBlank()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = badge,
-                        color = c.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "[$badge]",
+                        color = c.cyan,
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(c.cyan.copy(alpha = 0.12f))
+                            .border(1.dp, c.cyan.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
             }
             if (subtitle != null) {
-                Text(text = subtitle, color = c.textSecondary, fontSize = 12.sp)
+                Text(text = subtitle, color = c.textSecondary, fontSize = 11.5.sp)
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -232,8 +269,9 @@ fun SegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(TermControlShape)
             .background(c.surface2)
+            .border(1.dp, c.border, TermControlShape)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -242,17 +280,18 @@ fun SegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(if (sel) c.accent else Color.Transparent)
                     .clickable { onSelect(i) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = label,
+                    text = label.uppercase(),
                     color = if (sel) OnAccent else c.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -268,11 +307,11 @@ fun fieldColors() = ModeTheme.colors.let { c ->
         focusedTextColor = c.textPrimary,
         unfocusedTextColor = c.textPrimary,
         disabledTextColor = c.textSecondary,
-        cursorColor = c.accent,
-        focusedBorderColor = c.accent,
-        unfocusedBorderColor = Color.Transparent,
+        cursorColor = c.cyan,
+        focusedBorderColor = c.cyan,
+        unfocusedBorderColor = c.border,
         disabledBorderColor = c.border,
-        focusedLabelColor = c.accent,
+        focusedLabelColor = c.cyan,
         unfocusedLabelColor = c.textSecondary,
         disabledLabelColor = c.textSecondary
     )
@@ -307,14 +346,14 @@ fun NumberField(
             text = filtered
             onTextChange(filtered)
         },
-        label = { Text(label) },
+        label = { Text(label, fontSize = 12.sp) },
         enabled = enabled,
         singleLine = true,
         isError = isError,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number
         ),
-        shape = RoundedCornerShape(12.dp),
+        shape = TermControlShape,
         colors = fieldColors(),
         modifier = modifier
     )
@@ -339,10 +378,10 @@ fun KeywordField(
             text = filtered
             onTextChange(filtered)
         },
-        label = { Text(label) },
+        label = { Text(label, fontSize = 12.sp) },
         enabled = enabled,
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = TermControlShape,
         colors = fieldColors(),
         modifier = modifier
     )
@@ -384,13 +423,15 @@ fun PriceRangeInput(
             Text(
                 text = "Harga minimum tidak boleh melebihi maksimum",
                 color = c.error,
-                fontSize = 12.sp
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
             )
         } else {
             Text(
-                text = formatRupiah(minPrice) + " – " + formatRupiah(maxPrice),
-                color = c.textSecondary,
-                fontSize = 12.sp
+                text = "> RANGE: " + formatRupiah(minPrice) + " – " + formatRupiah(maxPrice),
+                color = c.cyan,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
             )
         }
     }
@@ -406,12 +447,12 @@ fun PrimaryButton(
     contentColor: Color? = null
 ) {
     val c = ModeTheme.colors
-    val bg by animateColorAsState(containerColor ?: c.accent, tween(150), label = "btnBg")
+    val bg by animateColorAsState(containerColor ?: c.accent, tween(130), label = "btnBg")
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = TermControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
             contentColor = contentColor ?: OnAccent,
@@ -419,7 +460,13 @@ fun PrimaryButton(
             disabledContentColor = c.textSecondary
         )
     ) {
-        Text(text = text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(
+            text = text.uppercase(),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            letterSpacing = 0.6.sp
+        )
     }
 }
 
@@ -435,7 +482,8 @@ fun SecondaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = TermControlShape,
+        border = BorderStroke(1.dp, c.border),
         colors = ButtonDefaults.buttonColors(
             containerColor = c.surface2,
             contentColor = c.textPrimary,
@@ -443,6 +491,11 @@ fun SecondaryButton(
             disabledContentColor = c.textSecondary
         )
     ) {
-        Text(text = text, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Text(
+            text = text,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.5.sp
+        )
     }
 }

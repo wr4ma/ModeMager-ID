@@ -41,18 +41,23 @@ object FloatingPanel {
 
 class FloatingPanelService : Service() {
 
-    private val colorBg = 0xF5111513.toInt()
-    private val colorBorder = 0xFF252C28.toInt()
+    // Cyberpunk Futuristic Terminal HUD Palette (Zero-overhead native drawables)
+    private val colorBg = 0xF2060908.toInt()
+    private val colorHeaderBg = 0xFF0C1411.toInt()
+    private val colorBorder = 0xFF1F382E.toInt()
+    private val colorBorderActive = 0xFF00F0FF.toInt()
     private val colorAccent = 0xFFB8F22C.toInt()
-    private val colorText = 0xFFF4F7F5.toInt()
-    private val colorMuted = 0xFF8E9992.toInt()
-    private val colorError = 0xFFF87171.toInt()
+    private val colorCyan = 0xFF00F0FF.toInt()
+    private val colorText = 0xFFEAF7F0.toInt()
+    private val colorMuted = 0xFF7D968A.toInt()
+    private val colorError = 0xFFFF4D6D.toInt()
     private val colorWarn = 0xFFFBBF24.toInt()
-    private val colorSuccess = 0xFF34D399.toInt()
-    private val colorDark = 0xFF0E1210.toInt()
+    private val colorSuccess = 0xFF00F59B.toInt()
+    private val colorDark = 0xFF060908.toInt()
 
     private var windowManager: WindowManager? = null
     private var panel: LinearLayout? = null
+    private var panelBg: GradientDrawable? = null
     private var statusText: TextView? = null
     private var featuresText: TextView? = null
     private var batteryText: TextView? = null
@@ -98,66 +103,83 @@ class FloatingPanelService : Service() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(10), dp(8), dp(10), dp(10))
-        val bg = roundedBg(colorBg, 16)
+        root.setPadding(dp(9), dp(7), dp(9), dp(9))
+        val bg = roundedBg(colorBg, 8)
         bg.setStroke(dp(1), colorBorder)
         root.background = bg
+        panelBg = bg
 
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
+        header.setBackgroundColor(colorHeaderBg)
+        header.setPadding(dp(5), dp(3), dp(5), dp(3))
+
+        val prompt = TextView(this)
+        prompt.text = ">_"
+        prompt.setTextColor(colorCyan)
+        prompt.textSize = 10f
+        prompt.typeface = Typeface.MONOSPACE
+        prompt.setTypeface(prompt.typeface, Typeface.BOLD)
+        header.addView(prompt)
 
         val title = TextView(this)
-        title.text = "ModeMager"
+        title.text = " MODEMAGER"
         title.setTextColor(colorAccent)
-        title.textSize = 12f
+        title.textSize = 10.5f
+        title.typeface = Typeface.MONOSPACE
         title.setTypeface(title.typeface, Typeface.BOLD)
         header.addView(title, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
         val battery = TextView(this)
-        battery.textSize = 10f
+        battery.textSize = 9.5f
         battery.setTextColor(colorMuted)
+        battery.typeface = Typeface.MONOSPACE
         battery.setTypeface(battery.typeface, Typeface.BOLD)
         val batteryLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        batteryLp.leftMargin = dp(6)
+        batteryLp.leftMargin = dp(5)
         header.addView(battery, batteryLp)
         batteryText = battery
 
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
         val close = TextView(this)
-        close.text = "✕"
+        close.text = "[X]"
         close.setTextColor(colorMuted)
-        close.textSize = 13f
-        close.setPadding(dp(6), dp(2), dp(2), dp(2))
+        close.textSize = 10f
+        close.typeface = Typeface.MONOSPACE
+        close.setPadding(dp(4), dp(1), dp(1), dp(1))
         close.setOnClickListener { stopSelf() }
         header.addView(close)
         root.addView(header)
 
         val status = TextView(this)
-        status.textSize = 11f
+        status.textSize = 10f
+        status.typeface = Typeface.MONOSPACE
         status.setTypeface(status.typeface, Typeface.BOLD)
-        status.setPadding(0, dp(4), 0, dp(2))
+        status.setPadding(dp(2), dp(5), dp(2), dp(2))
         root.addView(status)
         statusText = status
 
         val features = TextView(this)
-        features.textSize = 10f
+        features.textSize = 9.5f
+        features.typeface = Typeface.MONOSPACE
         features.setTextColor(colorText)
-        features.setPadding(0, dp(2), 0, dp(8))
+        features.setPadding(dp(2), dp(2), dp(2), dp(7))
         root.addView(features)
         featuresText = features
 
         val toggle = TextView(this)
         toggle.gravity = Gravity.CENTER
-        toggle.textSize = 12f
+        toggle.textSize = 11f
+        toggle.typeface = Typeface.MONOSPACE
         toggle.setTypeface(toggle.typeface, Typeface.BOLD)
-        toggle.setPadding(dp(8), dp(8), dp(8), dp(8))
-        val tb = roundedBg(colorAccent, 12)
+        toggle.setPadding(dp(8), dp(7), dp(8), dp(7))
+        val tb = roundedBg(colorAccent, 6)
         toggle.background = tb
         toggleBg = tb
         toggle.setOnClickListener {
@@ -176,7 +198,7 @@ class FloatingPanelService : Service() {
         ))
         toggleButton = toggle
 
-        val panelWidth = minOf(dp(152), resources.displayMetrics.widthPixels - dp(16))
+        val panelWidth = minOf(dp(164), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
             panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -242,7 +264,7 @@ class FloatingPanelService : Service() {
 
     private fun updatePanel(force: Boolean = false) {
         val bat = readBattery()
-        val batStr = if (bat == null) "" else (if (bat.second) "⚡" else "") + bat.first + "%"
+        val batStr = if (bat == null) "" else (if (bat.second) "+" else "") + bat.first + "%"
         if (force || batStr != lastBattery) {
             lastBattery = batStr
             batteryText?.text = batStr
@@ -251,7 +273,7 @@ class FloatingPanelService : Service() {
                     bat == null -> colorMuted
                     bat.second -> colorSuccess
                     bat.first <= 15 -> colorError
-                    else -> colorMuted
+                    else -> colorCyan
                 }
             )
         }
@@ -262,35 +284,35 @@ class FloatingPanelService : Service() {
         val cooldownSec = AppRepository.remainingCooldownSec()
 
         val status = when {
-            !connected -> "● SERVICE MATI"
+            !connected -> "■ SYS:OFFLINE"
             cooldownSec > 0 -> {
                 val m = cooldownSec / 60
                 val sec = cooldownSec % 60
-                String.format(Locale.US, "⏸ JEDA %d:%02d", m, sec)
+                String.format(Locale.US, "❚❚ JEDA %d:%02d", m, sec)
             }
-            on -> "● MONITOR ON"
-            else -> "● MONITOR OFF"
+            on -> "▶ SYS:ONLINE"
+            else -> "■ STANDBY"
         }
         val features = ArrayList<String>()
         if (s.humanizeInput) features.add("Anti-Deteksi")
         if (s.autoAuction) features.add("Auto Terima")
-        if (s.autoOfferHighest) features.add("Auto Tawar Tertinggi")
+        if (s.autoOfferHighest) features.add("Tawar Tertinggi")
         if (s.autoCourier) features.add("Auto Kurir")
         if (s.autoSkipOrder) features.add("Auto Skip")
         if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
-        if (s.distanceFilter) features.add("Maks " + formatMeters(s.maxDistanceM))
-        if (s.ratingFilter) features.add("★ ≥ " + String.format(Locale.US, "%.2f", s.minRating))
+        if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
+        if (s.ratingFilter) features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating))
         if (s.addressFilter && s.addressKeyword.isNotBlank()) {
-            features.add("Whitelist: " + AddressTemplates.count(s.addressKeyword))
+            features.add("WL:" + AddressTemplates.count(s.addressKeyword))
         }
         if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
-            features.add("Blacklist: " + AddressTemplates.count(s.addressBlacklist))
+            features.add("BL:" + AddressTemplates.count(s.addressBlacklist))
         }
-        if (s.debugMode) features.add("Mode Debug")
+        if (s.debugMode) features.add("Debug")
         val featuresStr = if (features.isEmpty()) {
-            "Tidak ada filter aktif"
+            "// NO ACTIVE FILTER"
         } else {
-            features.joinToString("\n") { "✓ " + it }
+            features.joinToString("\n") { "[✓] " + it }
         }
 
         if (force || status != lastStatus) {
@@ -304,6 +326,7 @@ class FloatingPanelService : Service() {
                     else -> colorMuted
                 }
             )
+            panelBg?.setStroke(dp(1), if (on && connected && cooldownSec == 0) colorBorderActive else colorBorder)
         }
         if (force || featuresStr != lastFeatures) {
             lastFeatures = featuresStr
@@ -314,17 +337,17 @@ class FloatingPanelService : Service() {
 
         when {
             cooldownSec > 0 -> {
-                toggleButton?.text = "LANJUT"
+                toggleButton?.text = "[ LANJUT ]"
                 toggleButton?.setTextColor(colorDark)
                 toggleBg?.setColor(colorWarn)
             }
             on -> {
-                toggleButton?.text = "STOP"
+                toggleButton?.text = "[ STOP ]"
                 toggleButton?.setTextColor(colorText)
                 toggleBg?.setColor(colorError)
             }
             else -> {
-                toggleButton?.text = "START"
+                toggleButton?.text = "[ START ]"
                 toggleButton?.setTextColor(colorDark)
                 toggleBg?.setColor(colorAccent)
             }

@@ -18,6 +18,7 @@ data class ModeColors(
     val surface: Color,
     val surface2: Color,
     val accent: Color,
+    val cyan: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val border: Color,
@@ -30,6 +31,7 @@ val DarkModeColors = ModeColors(
     surface = DarkSurface,
     surface2 = DarkSurface2,
     accent = DarkAccent,
+    cyan = DarkCyan,
     textPrimary = DarkTextPrimary,
     textSecondary = DarkTextSecondary,
     border = DarkBorder,
@@ -42,6 +44,7 @@ val LightModeColors = ModeColors(
     surface = LightSurface,
     surface2 = LightSurface2,
     accent = LightAccent,
+    cyan = LightCyan,
     textPrimary = LightTextPrimary,
     textSecondary = LightTextSecondary,
     border = LightBorder,
@@ -72,7 +75,8 @@ fun ModeMagerTheme(
     val scheme = if (dark) {
         darkColorScheme(
             primary = c.accent,
-            onPrimary = Color(0xFF0E1210),
+            secondary = c.cyan,
+            onPrimary = Color(0xFF060908),
             background = c.background,
             onBackground = c.textPrimary,
             surface = c.surface,
@@ -85,6 +89,7 @@ fun ModeMagerTheme(
     } else {
         lightColorScheme(
             primary = c.accent,
+            secondary = c.cyan,
             onPrimary = Color(0xFFFFFFFF),
             background = c.background,
             onBackground = c.textPrimary,

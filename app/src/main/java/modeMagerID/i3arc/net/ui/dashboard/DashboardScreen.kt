@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -104,22 +106,56 @@ fun DashboardScreen(
     key(vm.resetCount) {
         LazyColumn(
             modifier = modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Header
+            // Terminal Header
             item(key = "header") {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.surface)
+                        .border(1.dp, c.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = ">_ ",
+                                color = c.cyan,
+                                fontSize = 18.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "MODEMAGER",
+                                color = c.accent,
+                                fontSize = 20.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                        Text(
+                            text = "INDRIVE_TERM // v$versionName",
+                            color = c.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                     Text(
-                        text = "ModeMager",
-                        color = c.accent,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "inDrive Assistant · v" + versionName,
-                        color = c.textSecondary,
-                        fontSize = 12.sp
+                        text = if (vm.monitoring && cooldownSec == 0) "[LIVE]" else "[IDLE]",
+                        color = if (vm.monitoring && cooldownSec == 0) c.success else c.textSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.border, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -146,10 +182,10 @@ fun DashboardScreen(
                         )
                         StatusChip("Monitor", vm.monitoring && cooldownSec == 0, Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
-                            text = if (vm.monitoring) "STOP" else "START",
+                            text = if (vm.monitoring) "[ STOP ]" else "[ START ]",
                             onClick = {
                                 if (vm.monitoring) {
                                     vm.updateMonitoring(false)
@@ -163,7 +199,7 @@ fun DashboardScreen(
                             contentColor = if (vm.monitoring) Color.White else null,
                             modifier = Modifier
                                 .weight(1.3f)
-                                .height(48.dp)
+                                .height(46.dp)
                         )
                         SecondaryButton(
                             text = "Buka inDrive",
@@ -175,7 +211,7 @@ fun DashboardScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .height(46.dp)
                         )
                     }
 
@@ -195,7 +231,8 @@ fun DashboardScreen(
                                     m, sec
                                 ),
                                 color = c.error,
-                                fontSize = 12.sp
+                                fontSize = 11.5.sp,
+                                fontFamily = FontFamily.Monospace
                             )
                             Spacer(Modifier.height(8.dp))
                             SecondaryButton(
@@ -227,7 +264,7 @@ fun DashboardScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             PrimaryButton(
-                                text = "Pulihkan service",
+                                text = "Pulihkan Service",
                                 onClick = {
                                     val ok = healAccessibility(context, restartIfZombie = true)
                                     if (!ok) openAccessibilitySettings(context)
@@ -249,19 +286,19 @@ fun DashboardScreen(
                 }
             }
 
-            // Ringkasan
+            // Telemetry Stats
             item(key = "stats") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("Terdeteksi", vm.total, c.textPrimary, Modifier.weight(1f))
-                    StatCard("Lolos", vm.passedCount, c.success, Modifier.weight(1f))
-                    StatCard("Ditolak", vm.rejectedCount, c.error, Modifier.weight(1f))
+                    StatCard("SCAN", vm.total, c.cyan, Modifier.weight(1f))
+                    StatCard("PASS", vm.passedCount, c.success, Modifier.weight(1f))
+                    StatCard("DROP", vm.rejectedCount, c.error, Modifier.weight(1f))
                 }
             }
 
             // Aksi otomatis
             item(key = "actions") {
                 AppCard {
-                    SectionTitle("Aksi otomatis")
+                    SectionTitle("Aksi Otomatis")
                     Spacer(Modifier.height(2.dp))
                     ToggleRow(
                         title = "Auto Terima Order",
@@ -277,7 +314,7 @@ fun DashboardScreen(
                     LineDivider()
                     ToggleRow(
                         title = "Auto Tawar Tertinggi",
-                        subtitle = "Otomatis tawarkan harga tertinggi",
+                        subtitle = "Otomatis tawarkan harga tertinggi (termasuk mode Split Screen)",
                         checked = s.autoOfferHighest,
                         onChange = { on ->
                             vm.updateSettings { st ->
@@ -306,7 +343,7 @@ fun DashboardScreen(
             // Preventif / Anti-Deteksi
             item(key = "antidetect") {
                 AppCard {
-                    SectionTitle("Anti-Deteksi (Preventif)")
+                    SectionTitle("Anti-Deteksi")
                     Spacer(Modifier.height(2.dp))
                     ToggleRow(
                         title = "Sentuhan & Jeda Alami",
@@ -328,7 +365,7 @@ fun DashboardScreen(
             // Filter
             item(key = "filters") {
                 AppCard {
-                    SectionTitle("Filter order")
+                    SectionTitle("Filter Order")
                     Spacer(Modifier.height(2.dp))
                     FilterBlock(
                         title = "Filter Harga",
@@ -483,9 +520,10 @@ private fun NodeInspectorCard(connected: Boolean) {
                 )
             }
             Text(
-                text = if (expanded) "▴" else "▾",
-                color = c.textSecondary,
-                fontSize = 16.sp
+                text = if (expanded) "[▲]" else "[▼]",
+                color = c.cyan,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
             )
         }
         AnimatedVisibility(
@@ -500,7 +538,8 @@ private fun NodeInspectorCard(connected: Boolean) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
-                        .background(c.surface2, RoundedCornerShape(12.dp))
+                        .background(c.surface2, RoundedCornerShape(6.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(6.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(8.dp)
                 ) {
@@ -533,14 +572,16 @@ private fun StatCard(label: String, value: Int, valueColor: Color, modifier: Mod
             Text(
                 text = value.toString(),
                 color = valueColor,
-                fontSize = 22.sp,
+                fontSize = 21.sp,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 style = TextStyle(fontFeatureSettings = "tnum")
             )
             Text(
                 text = label,
                 color = c.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center
             )
         }

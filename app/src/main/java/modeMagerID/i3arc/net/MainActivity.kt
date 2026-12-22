@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,11 +115,11 @@ fun AppRoot(vm: MainViewModel) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (showSplash) {
-            delay(350)
+            delay(320)
             showSplash = false
         }
     }
-    Crossfade(targetState = showSplash, animationSpec = tween(160), label = "splash") { splash ->
+    Crossfade(targetState = showSplash, animationSpec = tween(150), label = "splash") { splash ->
         if (splash) SplashScreen() else MainApp(vm)
     }
 }
@@ -130,9 +132,9 @@ fun MainApp(vm: MainViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = remember {
         listOf(
-            TabItem("Home", Icons.Filled.Home),
-            TabItem("Pembukuan", Icons.AutoMirrored.Filled.List),
-            TabItem("Pengaturan", Icons.Filled.Settings)
+            TabItem("HOME", Icons.Filled.Home),
+            TabItem("LOG", Icons.AutoMirrored.Filled.List),
+            TabItem("SYS", Icons.Filled.Settings)
         )
     }
 
@@ -149,7 +151,7 @@ fun MainApp(vm: MainViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     tabs.forEachIndexed { index, item ->
                         NavItem(
@@ -183,23 +185,27 @@ fun MainApp(vm: MainViewModel) {
 @Composable
 private fun NavItem(item: TabItem, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = ModeTheme.colors
-    val bg = if (selected) c.accent.copy(alpha = 0.16f) else Color.Transparent
+    val bg = if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent
     val fg = if (selected) c.accent else c.textSecondary
+    val borderCol = if (selected) c.accent.copy(alpha = 0.45f) else Color.Transparent
     val source = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(bg)
+            .border(1.dp, borderCol, RoundedCornerShape(6.dp))
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(item.icon, contentDescription = item.label, tint = fg)
         Text(
             text = item.label,
             color = fg,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            fontSize = 10.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            letterSpacing = 0.6.sp
         )
     }
 }

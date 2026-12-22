@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,14 +110,16 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "Pengaturan",
+            text = ">_ PENGATURAN",
             color = c.accent,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 19.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
         )
 
         // 1. Tampilan & Panel
@@ -133,8 +136,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
             Spacer(Modifier.height(2.dp))
             ToggleRow(
-                title = "Panel melayang",
-                subtitle = "Kontrol cepat di atas inDrive",
+                title = "Panel melayang HUD",
+                subtitle = "Kontrol cepat terminal di atas inDrive",
                 checked = s.floatingPanel,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
@@ -145,12 +148,12 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
         // 2. Izin
         AppCard(padding = 12.dp) {
-            SectionTitle("Izin")
+            SectionTitle("Izin Sistem")
             Spacer(Modifier.height(6.dp))
             CompactActionRow(
                 label = "Aksesibilitas",
                 ok = accessibilityOn,
-                statusText = if (accessibilityOn) "Aktif" else "Mati",
+                statusText = if (accessibilityOn) "AKTIF" else "MATI",
                 buttonText = "Atur",
                 onClick = { openAccessibilitySettings(context) }
             )
@@ -158,7 +161,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             CompactActionRow(
                 label = "Tampil di atas app",
                 ok = overlayOn,
-                statusText = if (overlayOn) "Aktif" else "Mati",
+                statusText = if (overlayOn) "AKTIF" else "MATI",
                 buttonText = "Atur",
                 onClick = { openOverlaySettings(context) }
             )
@@ -166,7 +169,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             CompactActionRow(
                 label = "Bebas baterai",
                 ok = batteryOk,
-                statusText = if (batteryOk) "Aktif" else "Mati",
+                statusText = if (batteryOk) "AKTIF" else "MATI",
                 buttonText = "Atur",
                 onClick = { requestIgnoreBatteryOptimizations(context) }
             )
@@ -178,10 +181,11 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 SectionTitle(if (miui) "Anti-mati (MIUI / HyperOS)" else "Anti-mati")
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = if (secureOk) "Auto-heal siap" else "Opsional",
+                    text = if (secureOk) "[AUTO-HEAL]" else "[OPSIONAL]",
                     color = if (secureOk) c.success else c.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -226,7 +230,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             CompactActionRow(
                 label = "Auto-pulihkan (ADB)",
                 ok = secureOk,
-                statusText = if (secureOk) "Siap" else "Belum",
+                statusText = if (secureOk) "SIAP" else "BELUM",
                 buttonText = if (secureOk) "Tersalin" else "Salin ADB",
                 onClick = {
                     clipboard.setText(AnnotatedString(adbGrantCommand(context)))
@@ -236,26 +240,27 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             if (!secureOk) {
                 Text(
                     text = adbGrantCommand(context),
-                    color = c.textSecondary,
+                    color = c.cyan,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(c.surface2, RoundedCornerShape(8.dp))
+                        .background(c.surface2, RoundedCornerShape(6.dp))
+                        .border(1.dp, c.border, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
         }
 
-        // 4. Mode Debug (baca layar & trace filter inDrive)
+        // 4. Mode Debug
         AppCard(padding = 12.dp) {
             ToggleRow(
                 title = "Mode Debug",
                 subtitle = "Rekam node layar & trace filter inDrive menjadi teks",
                 checked = s.debugMode,
-                badge = if (s.debugMode) "AKTIF" else null,
+                badge = if (s.debugMode) "ON" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
             )
             AnimatedVisibility(
@@ -280,7 +285,8 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 90.dp, max = 210.dp)
-                            .background(c.surface2, RoundedCornerShape(10.dp))
+                            .background(c.surface2, RoundedCornerShape(6.dp))
+                            .border(1.dp, c.border, RoundedCornerShape(6.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(8.dp)
                     ) {
@@ -294,7 +300,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
-                            text = "Salin Teks Debug",
+                            text = "Salin Debug",
                             onClick = {
                                 clipboard.setText(AnnotatedString(activeDump))
                                 Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
@@ -318,11 +324,12 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    SectionTitle("$APP_NAME · v$installedVer")
+                    SectionTitle("$APP_NAME // v$installedVer")
                     Text(
                         text = "by $APP_DEVELOPER · ${updateState.statusText}",
                         color = c.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
             }
@@ -371,19 +378,19 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             containerColor = c.surface,
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
-            title = { Text("Reset konfigurasi?") },
+            title = { Text("Reset konfigurasi?", fontFamily = FontFamily.Monospace) },
             text = { Text("Semua filter dan tema kembali ke nilai awal.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.resetSettings()
                     confirmReset = false
                 }) {
-                    Text("Reset", color = c.error)
+                    Text("RESET", color = c.error, fontFamily = FontFamily.Monospace)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmReset = false }) {
-                    Text("Batal", color = c.textPrimary)
+                    Text("BATAL", color = c.textPrimary, fontFamily = FontFamily.Monospace)
                 }
             }
         )
@@ -408,26 +415,29 @@ private fun CompactActionRow(
         StatusDot(if (ok) c.success else c.error)
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(text = label, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 text = statusText,
                 color = if (ok) c.success else c.textSecondary,
-                fontSize = 11.sp
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace
             )
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(c.surface2)
+                .border(1.dp, c.border, RoundedCornerShape(6.dp))
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 11.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = buttonText,
-                color = c.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                color = c.cyan,
+                fontSize = 11.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -442,16 +452,18 @@ private fun MiniChipButton(
     val c = ModeTheme.colors
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(c.surface2)
+            .border(1.dp, c.border, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(PaddingValues(horizontal = 10.dp, vertical = 9.dp)),
+            .padding(PaddingValues(horizontal = 10.dp, vertical = 8.dp)),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = c.textPrimary,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
+            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

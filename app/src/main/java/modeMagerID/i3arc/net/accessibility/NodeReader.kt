@@ -10,13 +10,14 @@ data class NodeItem(
     val node: AccessibilityNodeInfo,
     val text: String,
     val bounds: Rect,
-    val viewId: String = ""
+    val viewId: String = "",
+    val isVisible: Boolean = true
 )
 
 object NodeReader {
 
-    private const val MAX_ITEMS = 500
-    private const val MAX_DEPTH = 48
+    private const val MAX_ITEMS = 550
+    private const val MAX_DEPTH = 50
 
     fun shortViewId(node: AccessibilityNodeInfo): String =
         (node.viewIdResourceName ?: "").substringAfterLast('/')
@@ -30,31 +31,32 @@ object NodeReader {
     }
 
     /**
-     * Kumpulkan semua node bertulisan yang berada di area layar.
-     * Tidak memangkas cabang berdasarkan isVisibleToUser karena jendela modal/popup inDrive
-     * sering melaporkan isVisibleToUser = false saat muncul.
+     * Kumpulkan node bertulisan dari pohon aksesibilitas.
+     * Jika [includeOffscreen] = true (dipakai pada jendela detail/lelang), node yang terpotong
+     * di bawah batas Split Screen tetap dikumpulkan agar tombol tawaran tetap bisa diklik.
      */
     fun collect(
         node: AccessibilityNodeInfo,
         out: MutableList<NodeItem>,
         screenW: Int = Int.MAX_VALUE,
         screenH: Int = Int.MAX_VALUE,
-        depth: Int = 0
+        depth: Int = 0,
+        includeOffscreen: Boolean = false
     ) {
         if (out.size >= MAX_ITEMS || depth > MAX_DEPTH) return
         val r = Rect()
         node.getBoundsInScreen(r)
         val hasBox = r.width() > 0 && r.height() > 0
-        if (hasBox && screenW != Int.MAX_VALUE && screenH != Int.MAX_VALUE) {
+        if (!includeOffscreen && hasBox && screenW != Int.MAX_VALUE && screenH != Int.MAX_VALUE) {
             if (r.right <= 0 || r.left >= screenW || r.bottom <= 0 || r.top >= screenH) return
         }
         val t = textOf(node)
-        if (t.isNotEmpty() && (hasBox || node.isVisibleToUser)) {
-            out.add(NodeItem(node, t, r, shortViewId(node)))
+        if (t.isNotEmpty() && (includeOffscreen || hasBox || node.isVisibleToUser)) {
+            out.add(NodeItem(node, t, r, shortViewId(node), node.isVisibleToUser))
         }
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
-            collect(c, out, screenW, screenH, depth + 1)
+            collect(c, out, screenW, screenH, depth + 1, includeOffscreen)
         }
     }
 

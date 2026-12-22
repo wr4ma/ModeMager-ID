@@ -34,7 +34,7 @@ import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
 private const val EVENT_DELAY_MS = 100L
-private const val ORDER_RETRY_MS = 320L
+private const val ORDER_RETRY_MS = 310L
 private const val ORDER_WATCH_MS = 22000L
 private const val CLICK_WINDOW_MS = 10000L
 private const val RECORD_COOLDOWN_MS = 30000L
@@ -57,11 +57,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var lastOrderSeenAt = 0L
     private var orderFirstSeenAt = 0L
 
-    // Simpan order terakhir yang diklik dari daftar sebagai fallback jarak untuk jendela detail.
     private var lastClickedListOrder: ScreenOrder? = null
     private var lastClickedListAt = 0L
 
-    // Mencegah double-schedule saat jeda reaksi manusiawi sedang berjalan.
     private var scheduledActionKey: String? = null
     private var scheduledActionAt = 0L
     private var lastWarningHandledAt = 0L
@@ -70,6 +68,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private val clickStates = HashMap<String, ClickState>()
     private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
+
+    private data class WindowEntry(
+        val root: AccessibilityNodeInfo,
+        val bounds: Rect
+    )
 
     private val task: Runnable = object : Runnable {
         override fun run() {
@@ -173,7 +176,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun findInDriveRoots(): List<AccessibilityNodeInfo> {
+    private fun findInDriveWindows(): List<WindowEntry> {
+        val dm = resources.displayMetrics
+        val fullScreen = Rect(0, 0, dm.widthPixels, dm.heightPixels)
         val winList = try {
             windows.filter { it.root?.packageName?.toString() == INDRIVE_PACKAGE }
                 .sortedWith(
@@ -184,15 +189,24 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             emptyList()
         }
-        val out = ArrayList<AccessibilityNodeInfo>()
+        val out = ArrayList<WindowEntry>()
         for (w in winList) {
             val r = w.root ?: continue
-            out.add(r)
+            val wb = Rect()
+            w.getBoundsInScreen(wb)
+            if (wb.width() <= 0 || wb.height() <= 0) {
+                r.getBoundsInScreen(wb)
+            }
+            val safeBounds = if (wb.width() > 0 && wb.height() > 0) wb else fullScreen
+            out.add(WindowEntry(r, safeBounds))
         }
         val activeRoot = rootInActiveWindow
         if (activeRoot != null && activeRoot.packageName?.toString() == INDRIVE_PACKAGE) {
-            if (out.none { it == activeRoot }) {
-                out.add(0, activeRoot)
+            if (out.none { it.root == activeRoot }) {
+                val rb = Rect()
+                activeRoot.getBoundsInScreen(rb)
+                val safeBounds = if (rb.width() > 0 && rb.height() > 0) rb else fullScreen
+                out.add(0, WindowEntry(activeRoot, safeBounds))
             }
         }
         return out
@@ -215,19 +229,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun processScreen(forceDebugImmediate: Boolean) {
-        val roots = findInDriveRoots()
-        if (roots.isEmpty()) return
+        val winEntries = findInDriveWindows()
+        if (winEntries.isEmpty()) return
+        val roots = winEntries.map { it.root }
+        val primaryWinBounds = winEntries[0].bounds
         val now = SystemClock.elapsedRealtime()
         val s = AppRepository.settings
         val dm = resources.displayMetrics
         val debugTrace = if (s.debugMode) StringBuilder() else null
 
         val allItems = ArrayList<NodeItem>()
-        for (r in roots) {
-            NodeReader.collect(r, allItems, dm.widthPixels, dm.heightPixels)
+        for (entry in winEntries) {
+            NodeReader.collect(entry.root, allItems, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
         }
 
-        // Cek apakah muncul popup peringatan anti-bot dari inDrive
         val warningCloseBtn = detectAntiBotWarning(allItems)
         if (warningCloseBtn != null) {
             if (now - lastWarningHandledAt > 5000L) {
@@ -238,12 +253,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 debugTrace?.apply {
                     append("[ANTI-DETEKSI] Peringatan inDrive terdeteksi! Cooldown 5 menit diaktifkan.\n")
                 }
-                // Tutup dialog peringatan secara alami setelah jeda singkat
                 val closeDelay = if (s.humanizeInput) Random.nextLong(420L, 780L) else 250L
                 handler.postDelayed({
                     try {
                         val target = findClickableAncestor(warningCloseBtn.node) ?: warningCloseBtn.node
-                        performTap(target, warningCloseBtn.bounds, humanize = s.humanizeInput)
+                        performTap(target, warningCloseBtn.bounds, primaryWinBounds, isVisible = true, humanize = s.humanizeInput)
                     } catch (_: Exception) {
                     }
                 }, closeDelay)
@@ -256,7 +270,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Jika masih dalam masa cooldown anti-deteksi, tahan semua klik/swipe otomatis
         val cooldownSec = AppRepository.remainingCooldownSec()
         if (cooldownSec > 0) {
             if (s.debugMode && (forceDebugImmediate || now - lastDebugDumpAt > DEBUG_DUMP_INTERVAL_MS)) {
@@ -278,26 +291,35 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             var needsRetry = false
             var onDetailWindow = false
 
-            for (r in roots) {
-                val windowItems = ArrayList<NodeItem>()
-                NodeReader.collect(r, windowItems, dm.widthPixels, dm.heightPixels)
-                if (windowItems.isEmpty()) continue
+            for (entry in winEntries) {
+                // Kumpulkan dengan includeOffscreen=true agar tombol tawaran yang terpotong di Split Screen tetap terbaca!
+                val windowItemsFull = ArrayList<NodeItem>()
+                NodeReader.collect(entry.root, windowItemsFull, dm.widthPixels, dm.heightPixels, includeOffscreen = true)
+                if (windowItemsFull.isEmpty()) continue
 
-                val texts = windowItems.map { it.text }
-                val acceptBtn = findAcceptButton(windowItems)
-
+                val acceptBtn = findAcceptButton(windowItemsFull)
                 if (acceptBtn != null) {
                     handledAny = true
                     onDetailWindow = true
                     hasOrderContent = true
+                    val texts = windowItemsFull.map { it.text }
                     val type = detectType(texts)
-                    needsRetry = handleDetail(windowItems, allItems, texts, acceptBtn, type, s, debugTrace)
+                    needsRetry = handleDetail(
+                        windowItems = windowItemsFull,
+                        allItems = allItems,
+                        texts = texts,
+                        button = acceptBtn,
+                        winBounds = entry.bounds,
+                        type = type,
+                        s = s,
+                        debugTrace = debugTrace
+                    )
                     break
                 }
             }
 
             if (!onDetailWindow) {
-                val listResult = handleList(roots, allItems, s, debugTrace)
+                val listResult = handleList(roots, allItems, primaryWinBounds, s, debugTrace)
                 handledAny = listResult.first
                 needsRetry = listResult.second
                 if (handledAny) hasOrderContent = true
@@ -310,7 +332,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 lastOrderSeenAt = now
                 if (needsRetry && now - orderFirstSeenAt < ORDER_WATCH_MS && !pending) {
                     pending = true
-                    val jitterRetry = if (s.humanizeInput) Random.nextLong(260L, 420L) else ORDER_RETRY_MS
+                    val jitterRetry = if (s.humanizeInput) Random.nextLong(250L, 400L) else ORDER_RETRY_MS
                     handler.postDelayed(task, jitterRetry)
                 }
             }
@@ -411,7 +433,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
                     val bestText = if (combined.isNotBlank()) combined else item.text
                     if (!bestText.contains("accept qris", ignoreCase = true)) {
-                        return NodeItem(clickableParent, bestText, bestRect, NodeReader.shortViewId(clickableParent))
+                        return NodeItem(
+                            clickableParent,
+                            bestText,
+                            bestRect,
+                            NodeReader.shortViewId(clickableParent),
+                            clickableParent.isVisibleToUser && item.isVisible
+                        )
                     }
                 } else if (OrderParser.isAcceptButtonText(item.text)) {
                     return item
@@ -431,7 +459,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     clickableParent.getBoundsInScreen(rect)
                     val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
                     val bestText = if (combined.isNotBlank()) combined else item.text
-                    return NodeItem(clickableParent, bestText, bestRect, NodeReader.shortViewId(clickableParent))
+                    return NodeItem(
+                        clickableParent,
+                        bestText,
+                        bestRect,
+                        NodeReader.shortViewId(clickableParent),
+                        clickableParent.isVisibleToUser && item.isVisible
+                    )
                 }
                 return item
             }
@@ -513,11 +547,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return Pair(decision.status, decision.reason)
     }
 
-    /** Jadwalkan tap dengan jeda reaksi alami agar tidak terdeteksi kecepatan bot (<100ms). */
+    /** Jadwalkan tap dengan dukungan Split Screen (node terpotong/offscreen otomatis di-klik langsung atau di-scroll). */
     private fun scheduleHumanTap(
         actionKey: String,
         node: AccessibilityNodeInfo,
         bounds: Rect,
+        winBounds: Rect,
+        isVisible: Boolean,
         s: AppSettings,
         minDelayMs: Long,
         maxDelayMs: Long,
@@ -533,7 +569,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         handler.postDelayed({
             try {
                 if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
-                    performTap(node, bounds, humanize = s.humanizeInput)
+                    performTap(node, bounds, winBounds, isVisible, humanize = s.humanizeInput)
                     followUp?.invoke()
                 }
             } catch (_: Exception) {
@@ -548,6 +584,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         allItems: List<NodeItem>,
         texts: List<String>,
         button: NodeItem,
+        winBounds: Rect,
         type: OrderType,
         s: AppSettings,
         debugTrace: StringBuilder?
@@ -581,9 +618,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val sig = signature(order)
         var needsRetry = status == OrderStatus.UNREADABLE
 
-        // Cooldown dengan variasi acak agar pola retry tidak konstan
         val detailCooldown = if (s.humanizeInput) Random.nextLong(1150L, 1650L) else 650L
-        val offerCooldown = if (s.humanizeInput) Random.nextLong(1300L, 1850L) else 900L
+        val offerCooldown = if (s.humanizeInput) Random.nextLong(1250L, 1750L) else 850L
 
         if (status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
@@ -592,7 +628,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     ?: findHighestOffer(allItems, price, button)
 
                 if (offer != null) {
-                    val gate = clickGate("tawar|" + sig, offerCooldown, maxAttempts = 2)
+                    val gate = clickGate("tawar|" + sig, offerCooldown, maxAttempts = 3)
                     if (gate.first == 0) {
                         val offerPrice = OrderParser.parsePriceRp(offer.text) ?: 0
                         val clickableChip = findClickableAncestor(offer.node) ?: offer.node
@@ -601,7 +637,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                                 val step2Delay = if (s.humanizeInput) Random.nextLong(190L, 340L) else 150L
                                 handler.postDelayed({
                                     try {
-                                        performTap(submitOfferBtn.node, submitOfferBtn.bounds, humanize = s.humanizeInput)
+                                        performTap(
+                                            submitOfferBtn.node,
+                                            submitOfferBtn.bounds,
+                                            winBounds,
+                                            submitOfferBtn.isVisible,
+                                            humanize = s.humanizeInput
+                                        )
                                     } catch (_: Exception) {
                                     }
                                 }, step2Delay)
@@ -612,12 +654,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                             actionKey = "tawar|" + sig + "|" + gate.second,
                             node = clickableChip,
                             bounds = offer.bounds,
+                            winBounds = winBounds,
+                            isVisible = offer.isVisible,
                             s = s,
-                            minDelayMs = 180L,
-                            maxDelayMs = 340L,
+                            minDelayMs = 175L,
+                            maxDelayMs = 330L,
                             followUp = followUp
                         )
-                        reason = "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " dijadwalkan"
+                        reason = "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
                         needsRetry = true
                     } else if (gate.first == 1) {
                         needsRetry = true
@@ -631,26 +675,37 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                             actionKey = "tawar_sub|" + sig + "|" + gate.second,
                             node = submitOfferBtn.node,
                             bounds = submitOfferBtn.bounds,
+                            winBounds = winBounds,
+                            isVisible = submitOfferBtn.isVisible,
                             s = s,
-                            minDelayMs = 180L,
-                            maxDelayMs = 330L
+                            minDelayMs = 175L,
+                            maxDelayMs = 325L
                         )
-                        reason = "Lolos, tombol Tawarkan dijadwalkan"
+                        reason = "Lolos, tombol Tawarkan diklik"
                         needsRetry = true
                     } else {
                         needsRetry = gate.first == 1
                     }
                 } else {
-                    reason = "Lolos, tombol tawaran tertinggi tidak ditemukan"
+                    // Dalam Split Screen yang belum dirender penuh, scroll lembar detail ke bawah secara otomatis
+                    val scrollGate = clickGate("scroll_offer|" + sig, 900L, maxAttempts = 2)
+                    if (scrollGate.first == 0) {
+                        autoScrollDetailSheet(button.node, winBounds, s.humanizeInput)
+                        reason = "Menggulir panel tawaran..."
+                    } else {
+                        reason = "Lolos, tombol tawaran tertinggi belum terlihat"
+                    }
                     needsRetry = true
                 }
             } else if (OrderFilterEngine.isAuctionAllowed(s)) {
-                val gate = clickGate("terima|" + sig, detailCooldown, maxAttempts = 2)
+                val gate = clickGate("terima|" + sig, detailCooldown, maxAttempts = 3)
                 if (gate.first == 0) {
                     scheduleHumanTap(
                         actionKey = "terima|" + sig + "|" + gate.second,
                         node = button.node,
                         bounds = button.bounds,
+                        winBounds = winBounds,
+                        isVisible = button.isVisible,
                         s = s,
                         minDelayMs = 175L,
                         maxDelayMs = 335L
@@ -690,12 +745,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 it.text.contains("Offer your fare", ignoreCase = true)
         }
         val candidates = all.filter { item ->
-            if (acceptBtn != null && item.bounds == acceptBtn.bounds) return@filter false
+            if (acceptBtn != null && item.bounds == acceptBtn.bounds && item.text == acceptBtn.text) {
+                return@filter false
+            }
             val v = OrderParser.parsePriceRp(item.text)
             OrderParser.isPriceText(item.text) &&
                 v != null &&
                 (primary == null || v > primary) &&
-                (header == null || item.bounds.top >= header.bounds.bottom - 12)
+                (header == null || header.bounds.bottom <= 0 || item.bounds.bottom <= 0 || item.bounds.top >= header.bounds.bottom - 12)
         }
         return candidates.maxWithOrNull(
             compareBy<NodeItem>({ OrderParser.parsePriceRp(it.text) ?: 0 }, { it.bounds.right })
@@ -769,15 +826,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun handleList(
         roots: List<AccessibilityNodeInfo>,
         all: List<NodeItem>,
+        winBounds: Rect,
         s: AppSettings,
         debugTrace: StringBuilder?
     ): Pair<Boolean, Boolean> {
         val cards = collectOrderCards(roots, all)
         if (cards.isEmpty()) return Pair(false, false)
 
-        val dm = resources.displayMetrics
-        val safeListTop = (dm.heightPixels * 0.085f).toInt()
-        val safeListBottom = (dm.heightPixels * 0.895f).toInt()
+        val winH = winBounds.height().coerceAtLeast(300)
+        val safeListTop = winBounds.top + (winH * 0.085f).toInt()
+        val safeListBottom = winBounds.bottom - (winH * 0.095f).toInt()
 
         var clickedOne = false
         var needsRetry = false
@@ -811,11 +869,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 val gate = clickGate("row|" + sig, rowCooldown, maxAttempts = 2)
                 if (gate.first == 0) {
                     val targetNode = inlineAccept?.node ?: findInfoClickTarget(card)
-                    val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, dm.widthPixels)
+                    val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, winBounds)
                     scheduleHumanTap(
                         actionKey = "row|" + sig + "|" + gate.second,
                         node = targetNode,
                         bounds = targetBounds,
+                        winBounds = winBounds,
+                        isVisible = true,
                         s = s,
                         minDelayMs = 140L,
                         maxDelayMs = 285L
@@ -837,11 +897,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     it.viewId.contains("options_container_hide", ignoreCase = true) ||
                         it.text.equals("Sembunyikan", ignoreCase = true)
                 }
-                if (hideBtn != null && hideBtn.bounds.left < dm.widthPixels) {
+                if (hideBtn != null && hideBtn.bounds.left < winBounds.right) {
                     scheduleHumanTap(
                         actionKey = "hide|" + sig,
                         node = hideBtn.node,
                         bounds = hideBtn.bounds,
+                        winBounds = winBounds,
+                        isVisible = hideBtn.isVisible,
                         s = s,
                         minDelayMs = 200L,
                         maxDelayMs = 380L
@@ -852,7 +914,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     handler.postDelayed({
                         try {
                             if (AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
-                                swipeRight(rowBounds, humanize = s.humanizeInput)
+                                swipeRight(rowBounds, winBounds, humanize = s.humanizeInput)
                             }
                         } catch (_: Exception) {
                         }
@@ -885,11 +947,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return infoNode ?: card.containerNode
     }
 
-    private fun safeCardTapBounds(row: Rect, safeTop: Int, safeBottom: Int, screenW: Int): Rect {
-        val left = maxOf(row.left, (screenW * 0.16f).toInt())
-        val right = minOf(row.right, (screenW * 0.88f).toInt())
-        val top = row.top.coerceIn(safeTop, safeBottom - 10)
-        val bottom = row.bottom.coerceIn(top + 10, safeBottom)
+    private fun safeCardTapBounds(row: Rect, safeTop: Int, safeBottom: Int, winBounds: Rect): Rect {
+        val w = winBounds.width()
+        val left = maxOf(row.left, winBounds.left + (w * 0.16f).toInt())
+        val right = minOf(row.right, winBounds.left + (w * 0.88f).toInt())
+        val top = row.top.coerceIn(safeTop, (safeBottom - 10).coerceAtLeast(safeTop))
+        val bottom = row.bottom.coerceIn(top + 10, safeBottom.coerceAtLeast(top + 10))
         return Rect(left, top, maxOf(left + 10, right), bottom)
     }
 
@@ -964,16 +1027,17 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
-    /** Swipe alami dengan sedikit lengkungan vertikal dan durasi acak. */
-    private fun swipeRight(bounds: Rect, humanize: Boolean): Boolean {
+    private fun swipeRight(bounds: Rect, winBounds: Rect, humanize: Boolean): Boolean {
         if (bounds.height() <= 0) return false
-        val screenW = resources.displayMetrics.widthPixels.toFloat()
-        val baseY = bounds.exactCenterY()
-        val startX = if (humanize) screenW * Random.nextDouble(0.13, 0.21).toFloat() else screenW * 0.14f
-        val endX = if (humanize) screenW * Random.nextDouble(0.80, 0.89).toFloat() else screenW * 0.86f
+        val w = winBounds.width().toFloat()
+        val baseY = bounds.exactCenterY().coerceIn((winBounds.top + 16).toFloat(), (winBounds.bottom - 16).toFloat())
+        val startX = winBounds.left + (if (humanize) w * Random.nextDouble(0.13, 0.21).toFloat() else w * 0.14f)
+        val endX = winBounds.left + (if (humanize) w * Random.nextDouble(0.80, 0.89).toFloat() else w * 0.86f)
         val midX = (startX + endX) * 0.5f
-        val arcY = if (humanize) baseY + Random.nextDouble(-14.0, 14.0).toFloat() else baseY
-        val endY = if (humanize) baseY + Random.nextDouble(-8.0, 8.0).toFloat() else baseY
+        val arcY = (if (humanize) baseY + Random.nextDouble(-14.0, 14.0).toFloat() else baseY)
+            .coerceIn((winBounds.top + 12).toFloat(), (winBounds.bottom - 12).toFloat())
+        val endY = (if (humanize) baseY + Random.nextDouble(-8.0, 8.0).toFloat() else baseY)
+            .coerceIn((winBounds.top + 12).toFloat(), (winBounds.bottom - 12).toFloat())
         val duration = if (humanize) Random.nextLong(190L, 295L) else 200L
 
         val path = Path()
@@ -982,6 +1046,29 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, null, null)
+    }
+
+    /** Gulir panel detail ke atas saat dalam Split Screen agar tombol tawaran di bagian bawah muncul. */
+    private fun autoScrollDetailSheet(anchorNode: AccessibilityNodeInfo, winBounds: Rect, humanize: Boolean): Boolean {
+        var cur: AccessibilityNodeInfo? = anchorNode
+        var up = 0
+        while (cur != null && up < 12) {
+            if (cur.isScrollable) {
+                if (cur.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true
+            }
+            cur = cur.parent
+            up++
+        }
+        val h = winBounds.height()
+        if (h < 220) return false
+        val x = winBounds.exactCenterX() + (if (humanize) Random.nextDouble(-24.0, 24.0).toFloat() else 0f)
+        val startY = (winBounds.top + h * 0.72f).coerceIn((winBounds.top + 20).toFloat(), (winBounds.bottom - 16).toFloat())
+        val endY = (winBounds.top + h * 0.28f).coerceIn((winBounds.top + 20).toFloat(), (winBounds.bottom - 16).toFloat())
+        val path = Path()
+        path.moveTo(x, startY)
+        path.lineTo(x, endY)
+        val stroke = GestureDescription.StrokeDescription(path, 0, if (humanize) Random.nextLong(160L, 230L) else 180L)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
     private fun record(sig: String, o: ScreenOrder, status: OrderStatus, reason: String) {
@@ -1005,15 +1092,18 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Lakukan ketukan layar alami (humanized touch):
-     * - Jitter koordinat distribusi segitiga di dalam area aman tombol (tidak pernah tepat di titik tengah mati).
-     * - Micro-drift 1-3 px saat jari menyentuh layar.
-     * - Durasi tekan bervariasi (48-108 ms).
-     * - Mengutamakan real MotionEvent gesture dibanding ACTION_CLICK sintetis yang mudah dideteksi.
+     * Lakukan ketukan yang aman baik di layar penuh maupun Split Screen:
+     * - Jika target berada di luar area jendela inDrive (terpotong Split Screen), eksekusi langsung
+     *   melalui ACTION_CLICK pada node/parent-nya sehingga tidak salah menyentuh aplikasi di belahan layar lain,
+     *   dan gulir panel detail bila diperlukan.
+     * - Jika target terlihat di dalam jendela inDrive, gunakan gestur sentuh manusiawi (jitter + micro-drift)
+     *   yang dibatasi ketat di dalam [winBounds].
      */
     private fun performTap(
         node: AccessibilityNodeInfo,
         fallbackBounds: Rect?,
+        winBounds: Rect,
+        isVisible: Boolean,
         humanize: Boolean
     ): Boolean {
         val r = Rect()
@@ -1023,12 +1113,31 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         } else if (r.width() > 0 && r.height() > 0) {
             r
         } else {
-            return fallbackAccessibilityClick(node)
+            val clicked = fallbackAccessibilityClick(node)
+            autoScrollDetailSheet(node, winBounds, humanize)
+            return clicked
         }
 
-        val dm = resources.displayMetrics
-        val cx = target.exactCenterX()
-        val cy = target.exactCenterY()
+        val cyRaw = target.exactCenterY()
+        val clippedOrOffscreen = !isVisible ||
+            target.height() <= 4 ||
+            cyRaw >= (winBounds.bottom - 8) ||
+            cyRaw <= (winBounds.top + 8)
+
+        if (clippedOrOffscreen) {
+            val clicked = fallbackAccessibilityClick(node)
+            // Gulir juga sedikit ke bawah agar jika inDrive butuh viewport terlihat, retry berikutnya langsung kena
+            autoScrollDetailSheet(node, winBounds, humanize)
+            if (clicked) return true
+        }
+
+        val minX = (winBounds.left + 6).toFloat()
+        val maxX = (winBounds.right - 6).coerceAtLeast(winBounds.left + 10).toFloat()
+        val minY = (winBounds.top + 6).toFloat()
+        val maxY = (winBounds.bottom - 8).coerceAtLeast(winBounds.top + 10).toFloat()
+
+        val cx = target.exactCenterX().coerceIn(minX, maxX)
+        val cy = cyRaw.coerceIn(minY, maxY)
 
         val tapX: Float
         val tapY: Float
@@ -1039,17 +1148,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (humanize) {
             val maxJitterX = (target.width() * 0.24f).coerceAtMost(42f)
             val maxJitterY = (target.height() * 0.20f).coerceAtMost(18f)
-            // Distribusi segitiga (rata-rata 2 acak) menyerupai akurasi jempol manusia
             val normX = ((Random.nextFloat() + Random.nextFloat()) - 1f) * maxJitterX
             val normY = ((Random.nextFloat() + Random.nextFloat()) - 1f) * maxJitterY
-            tapX = (cx + normX).coerceIn(4f, (dm.widthPixels - 4).toFloat())
-            tapY = (cy + normY).coerceIn(4f, (dm.heightPixels - 4).toFloat())
-            driftX = (tapX + Random.nextDouble(-2.5, 2.5).toFloat()).coerceIn(4f, (dm.widthPixels - 4).toFloat())
-            driftY = (tapY + Random.nextDouble(-2.0, 2.0).toFloat()).coerceIn(4f, (dm.heightPixels - 4).toFloat())
+            tapX = (cx + normX).coerceIn(minX, maxX)
+            tapY = (cy + normY).coerceIn(minY, maxY)
+            driftX = (tapX + Random.nextDouble(-2.5, 2.5).toFloat()).coerceIn(minX, maxX)
+            driftY = (tapY + Random.nextDouble(-2.0, 2.0).toFloat()).coerceIn(minY, maxY)
             durationMs = Random.nextLong(48L, 108L)
         } else {
-            tapX = cx.coerceIn(4f, (dm.widthPixels - 4).toFloat())
-            tapY = cy.coerceIn(4f, (dm.heightPixels - 4).toFloat())
+            tapX = cx
+            tapY = cy
             driftX = tapX
             driftY = tapY
             durationMs = 55L
@@ -1071,7 +1179,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private fun fallbackAccessibilityClick(node: AccessibilityNodeInfo): Boolean {
         var cur: AccessibilityNodeInfo? = node
         var up = 0
-        while (cur != null && up < 10) {
+        while (cur != null && up < 12) {
             if (cur.isClickable && cur.isEnabled) {
                 if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
             }
