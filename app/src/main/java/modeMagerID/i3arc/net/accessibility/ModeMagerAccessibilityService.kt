@@ -347,8 +347,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             } else if (OrderFilterEngine.isAuctionAllowed(s)) {
                 val gate = clickGate("terima|" + sig, DETAIL_CLICK_COOLDOWN_MS, 5)
                 if (gate.first == 0) {
-                    // Percobaan 1 coba ACTION_CLICK; jika layar masih bertahan, percobaan ke-2+
-                    // langsung melakukan tap layar (dispatchGesture) pada koordinat tombol.
                     val clicked = clickNode(button.node, button.bounds, forceGesture = gate.second > 1)
                     reason = if (clicked) {
                         "Lolos, Terima diklik otomatis"
@@ -415,7 +413,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             var reason = decision.reason
 
             if (decision.status == OrderStatus.PASSED) {
-                // Jika baris daftar sudah memuat tombol "Terima" langsung dan autoAuction aktif, klik tombolnya.
                 val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
                     findAcceptButton(row.items)
                 } else {

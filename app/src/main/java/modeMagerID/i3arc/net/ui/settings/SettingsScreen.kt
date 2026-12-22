@@ -174,23 +174,23 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Step("2", "Hemat baterai: pilih "Tanpa batasan"")
+                Step("2", "Hemat baterai: pilih \"Tanpa batasan\"")
                 SecondaryButton(
                     text = "Buka Hemat Baterai",
                     onClick = { openMiuiBatteryConfig(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Step("3", "Izin lain: "Tampilkan di layar kunci" dan "Tampilkan pop-up saat di latar belakang"")
+                Step("3", "Izin lain: \"Tampilkan di layar kunci\" dan \"Tampilkan pop-up saat di latar belakang\"")
                 SecondaryButton(
                     text = "Buka Izin Aplikasi",
                     onClick = { openMiuiPermissionEditor(context) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar "Clear all" tidak mematikannya")
+                Step("4", "Kunci ModeMager di Recent Apps (tahan kartu aplikasi, ketuk ikon gembok) agar \"Clear all\" tidak mematikannya")
                 Spacer(Modifier.height(8.dp))
-                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > "Izinkan pengaturan terbatas"")
+                Step("5", "Jika tombol Aksesibilitas abu-abu: Info aplikasi > ⋮ > \"Izinkan pengaturan terbatas\"")
                 SecondaryButton(
                     text = "Buka Info Aplikasi",
                     onClick = { openAppDetails(context) },

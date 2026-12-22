@@ -3,10 +3,10 @@ package modeMagerID.i3arc.net.accessibility
 object OrderParser {
 
     private val distanceRegex =
-        Regex("^~?\s*(\d+(?:[.,]\d+)?)\s*(km|m)\$", RegexOption.IGNORE_CASE)
-    private val priceRegex = Regex("(?:Rp|IDR)\s?\.?\s?(\d[\d.,]*)", RegexOption.IGNORE_CASE)
-    private val priceOnlyRegex = Regex("^(?:Rp|IDR)\s?\.?\s?\d[\d.,]*\$", RegexOption.IGNORE_CASE)
-    private val ratingRegex = Regex("(\d[.,]\d{1,2})\s*\(\s*(\d+)\s*\)")
+        Regex("^~?\\s*(\\d+(?:[.,]\\d+)?)\\s*(km|m)\$", RegexOption.IGNORE_CASE)
+    private val priceRegex = Regex("(?:Rp|IDR)\\s?\\.?\\s?(\\d[\\d.,]*)", RegexOption.IGNORE_CASE)
+    private val priceOnlyRegex = Regex("^(?:Rp|IDR)\\s?\\.?\\s?\\d[\\d.,]*\$", RegexOption.IGNORE_CASE)
+    private val ratingRegex = Regex("(\\d[.,]\\d{1,2})\\s*\\(\\s*(\\d+)\\s*\\)")
 
     /** "~6,2 km" -> 6200, "850 m" -> 850. Null jika bukan jarak. */
     fun parseDistanceM(text: String): Int? {
