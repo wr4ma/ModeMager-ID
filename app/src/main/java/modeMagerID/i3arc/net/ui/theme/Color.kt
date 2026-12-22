@@ -13,6 +13,7 @@ val DarkTextSecondary = Color(0xFF7D968A)
 val DarkBorder = Color(0xFF1E3029)
 val DarkError = Color(0xFFFF4D6D)
 val DarkSuccess = Color(0xFF00F59B)
+val DarkWarning = Color(0xFFFFB300)
 
 // Cyberpunk Daylight Terminal
 val LightBackground = Color(0xFFF1F6F4)
@@ -25,3 +26,4 @@ val LightTextSecondary = Color(0xFF4B6358)
 val LightBorder = Color(0xFFC5D6CE)
 val LightError = Color(0xFFDC2626)
 val LightSuccess = Color(0xFF059669)
+val LightWarning = Color(0xFFD97706)

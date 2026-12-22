@@ -23,7 +23,8 @@ data class ModeColors(
     val textSecondary: Color,
     val border: Color,
     val error: Color,
-    val success: Color
+    val success: Color,
+    val warning: Color
 )
 
 val DarkModeColors = ModeColors(
@@ -36,7 +37,8 @@ val DarkModeColors = ModeColors(
     textSecondary = DarkTextSecondary,
     border = DarkBorder,
     error = DarkError,
-    success = DarkSuccess
+    success = DarkSuccess,
+    warning = DarkWarning
 )
 
 val LightModeColors = ModeColors(
@@ -49,7 +51,8 @@ val LightModeColors = ModeColors(
     textSecondary = LightTextSecondary,
     border = LightBorder,
     error = LightError,
-    success = LightSuccess
+    success = LightSuccess,
+    warning = LightWarning
 )
 
 val LocalModeColors = staticCompositionLocalOf { DarkModeColors }
