@@ -137,7 +137,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(2.dp))
             ToggleRow(
                 title = "Panel melayang HUD",
-                subtitle = "Kontrol cepat terminal di atas inDrive",
+                info = "Menampilkan panel kontrol cepat mengambang di atas layar aplikasi inDrive.",
                 checked = s.floatingPanel,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(floatingPanel = on) }
@@ -178,7 +178,10 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         // 3. Anti-mati
         AppCard(padding = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle(if (miui) "Anti-mati (MIUI / HyperOS)" else "Anti-mati")
+                SectionTitle(
+                    text = if (miui) "Anti-mati (MIUI / HyperOS)" else "Anti-mati",
+                    info = "Kunci aplikasi di Recent Apps dan aktifkan izin latar belakang agar service aksesibilitas tidak dimatikan sistem."
+                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = if (secureOk) "[AUTO-HEAL]" else "[OPSIONAL]",
@@ -188,12 +191,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Kunci app di Recent Apps & aktifkan izin latar belakang agar service tidak mati.",
-                color = c.textSecondary,
-                fontSize = 11.sp
-            )
 
             if (miui) {
                 Spacer(Modifier.height(8.dp))
@@ -254,11 +251,11 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // 4. Mode Debug
+        // 4. Mode Debug & Node Inspector (Hanya aktif ketika Mode Debug aktif)
         AppCard(padding = 12.dp) {
             ToggleRow(
-                title = "Mode Debug",
-                subtitle = "Rekam node layar & trace filter inDrive menjadi teks",
+                title = "Mode Debug & Node Inspector",
+                info = "Merekam struktur node layar inDrive, dump layar terakhir, dan trace hasil evaluasi filter dalam format teks.",
                 checked = s.debugMode,
                 badge = if (s.debugMode) "ON" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(debugMode = on) } }
@@ -268,15 +265,15 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 enter = expandVertically(tween(140)) + fadeIn(tween(140)),
                 exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
             ) {
-                val activeDump = if (debugTab == 0) {
-                    AppRepository.lastOrderDebugDump
-                } else {
-                    AppRepository.lastScreenDebugDump
+                val activeDump = when (debugTab) {
+                    0 -> AppRepository.lastOrderDebugDump
+                    1 -> AppRepository.lastScreenDebugDump
+                    else -> AppRepository.lastDump
                 }
                 Column {
                     Spacer(Modifier.height(6.dp))
                     SegmentedControl(
-                        options = listOf("Order Terakhir", "Layar Terakhir"),
+                        options = listOf("Order", "Layar", "Node Inspector"),
                         selected = debugTab,
                         onSelect = { debugTab = it }
                     )
@@ -284,7 +281,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 90.dp, max = 210.dp)
+                            .heightIn(min = 100.dp, max = 220.dp)
                             .background(c.surface2, RoundedCornerShape(6.dp))
                             .border(1.dp, c.border, RoundedCornerShape(6.dp))
                             .verticalScroll(rememberScrollState())
@@ -300,10 +297,10 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
-                            text = "Salin Debug",
+                            text = if (debugTab == 2) "Salin Node" else "Salin Debug",
                             onClick = {
                                 clipboard.setText(AnnotatedString(activeDump))
-                                Toast.makeText(context, "Teks debug disalin", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Teks disalin ke clipboard", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.weight(1.4f)
                         )

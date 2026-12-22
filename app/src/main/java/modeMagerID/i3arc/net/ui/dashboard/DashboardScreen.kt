@@ -9,9 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,12 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -308,7 +301,7 @@ fun DashboardScreen(
                     Spacer(Modifier.height(2.dp))
                     ToggleRow(
                         title = "Auto Terima Order",
-                        subtitle = "Otomatis klik terima saat jendela order muncul",
+                        info = "Otomatis klik tombol terima saat jendela order inDrive muncul dan lolos semua kriteria filter.",
                         checked = s.autoAuction,
                         onChange = { on ->
                             vm.updateSettings { st ->
@@ -320,7 +313,7 @@ fun DashboardScreen(
                     LineDivider()
                     ToggleRow(
                         title = "Auto Tawar Tertinggi",
-                        subtitle = "Otomatis tawarkan harga tertinggi (termasuk mode Split Screen)",
+                        info = "Otomatis memilih dan menawar harga tertinggi yang tersedia pada kartu order (termasuk saat mode Split Screen).",
                         checked = s.autoOfferHighest,
                         onChange = { on ->
                             vm.updateSettings { st ->
@@ -332,60 +325,28 @@ fun DashboardScreen(
                     LineDivider()
                     ToggleRow(
                         title = "Auto Kurir",
-                        subtitle = "Izinkan order kurir",
+                        info = "Mengizinkan order jenis kurir/pengiriman paket ikut diproses dan diterima otomatis.",
                         checked = s.autoCourier,
                         onChange = { on -> vm.updateSettings { st -> st.copy(autoCourier = on) } }
                     )
                     LineDivider()
                     ToggleRow(
                         title = "Auto Skip Order",
-                        subtitle = "Swipe kanan otomatis jika tidak sesuai kriteria",
+                        info = "Melakukan swipe ke kanan secara otomatis untuk melewati order yang tidak memenuhi kriteria filter.",
                         checked = s.autoSkipOrder,
                         onChange = { on -> vm.updateSettings { st -> st.copy(autoSkipOrder = on) } }
                     )
                 }
             }
 
-            // Mode Arah Pulang (Basecamp Lock 1-Tap)
-            item(key = "homemode") {
-                AppCard {
-                    SectionTitle("Mode Arah Pulang")
-                    Spacer(Modifier.height(2.dp))
-                    ToggleRow(
-                        title = "Kunci Tujuan ke Basecamp",
-                        subtitle = "Semua filter utama tetap aktif, tujuan dikunci ke radius pulang",
-                        badge = if (s.homeModeActive) "PULANG ON" else null,
-                        checked = s.homeModeActive,
-                        onChange = { on ->
-                            if (on && !s.homeZone.configured) {
-                                activeMapPicker = MapZoneType.HOME
-                            } else {
-                                vm.updateSettings { st ->
-                                    st.copy(
-                                        homeModeActive = on,
-                                        homeZone = st.homeZone.copy(enabled = on)
-                                    )
-                                }
-                            }
-                        }
-                    )
-                    MapZoneSummaryBar(
-                        zone = s.homeZone,
-                        accentColor = c.accent,
-                        buttonLabel = if (s.homeZone.configured) "Ubah Titik Pulang" else "Set Titik Basecamp",
-                        onOpenMap = { activeMapPicker = MapZoneType.HOME }
-                    )
-                }
-            }
-
-            // Preventif / Anti-Deteksi
+            // Anti-Deteksi
             item(key = "antidetect") {
                 AppCard {
                     SectionTitle("Anti-Deteksi")
                     Spacer(Modifier.height(2.dp))
                     ToggleRow(
                         title = "Sentuhan & Jeda Alami",
-                        subtitle = "Acak titik sentuh, micro-drift jari & jeda reaksi manusiawi",
+                        info = "Mengacak koordinat sentuhan, menambahkan micro-drift jari, serta jeda reaksi alami agar perilaku menyerupai pengguna manusia.",
                         badge = if (s.humanizeInput) "AMAN" else null,
                         checked = s.humanizeInput,
                         onChange = { on -> vm.updateSettings { st -> st.copy(humanizeInput = on) } }
@@ -393,21 +354,21 @@ fun DashboardScreen(
                     LineDivider()
                     ToggleRow(
                         title = "Auto-Jeda Saat Peringatan",
-                        subtitle = "Tutup dialog & jeda otomatis 5 menit jika inDrive memberi peringatan",
+                        info = "Menutup dialog peringatan dan menghentikan otomatisasi sementara selama 5 menit jika sistem inDrive menampilkan peringatan.",
                         checked = s.autoCooldownOnWarning,
                         onChange = { on -> vm.updateSettings { st -> st.copy(autoCooldownOnWarning = on) } }
                     )
                 }
             }
 
-            // Filter
+            // Filter Order (Harga, Jarak, Rating)
             item(key = "filters") {
                 AppCard {
                     SectionTitle("Filter Order")
                     Spacer(Modifier.height(2.dp))
                     FilterBlock(
                         title = "Filter Harga",
-                        subtitle = "Rentang ongkos yang diterima",
+                        info = "Menyaring order berdasarkan rentang tarif/ongkos minimum dan maksimum yang diinginkan.",
                         badge = if (s.priceFilter) formatRupiah(s.minPrice) + "–" + formatRupiah(s.maxPrice) else null,
                         checked = s.priceFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(priceFilter = on) } }
@@ -423,7 +384,7 @@ fun DashboardScreen(
                     LineDivider()
                     FilterBlock(
                         title = "Filter Jarak",
-                        subtitle = "Jarak penjemputan maksimum",
+                        info = "Membatasi jarak penjemputan maksimum dari posisi Anda ke titik jemput penumpang.",
                         badge = if (s.distanceFilter) "≤ " + formatMeters(s.maxDistanceM) else null,
                         checked = s.distanceFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(distanceFilter = on) } }
@@ -444,7 +405,7 @@ fun DashboardScreen(
                     LineDivider()
                     FilterBlock(
                         title = "Filter Rating",
-                        subtitle = "Rating customer minimum",
+                        info = "Menolak order dari penumpang yang memiliki rating di bawah batas minimum.",
                         badge = if (s.ratingFilter) "★ ≥ " + String.format(Locale.US, "%.2f", s.minRating) else null,
                         checked = s.ratingFilter,
                         onChange = { on -> vm.updateSettings { st -> st.copy(ratingFilter = on) } }
@@ -462,11 +423,53 @@ fun DashboardScreen(
                             }
                         )
                     }
+                }
+            }
+
+            // Filter Alamat & Zona Tujuan (Disatukan dalam 1 kotak termasuk Mode Pulang)
+            item(key = "address_box") {
+                AppCard {
+                    SectionTitle(
+                        text = "Filter Alamat & Zona",
+                        info = "Hanya alamat tujuan yang diperiksa (alamat penjemputan diabaikan). Blacklist selalu diprioritaskan jika bentrok dengan whitelist."
+                    )
+                    Spacer(Modifier.height(2.dp))
+
+                    // 1. Mode Arah Pulang (Basecamp)
+                    FilterBlock(
+                        title = "Mode Arah Pulang",
+                        info = "Mengunci tujuan order hanya ke dalam radius titik basecamp pulang sambil tetap mempertahankan filter harga, jarak, dan rating.",
+                        badge = if (s.homeModeActive) {
+                            if (s.homeZone.configured) "PULANG · ${formatMeters(s.homeZone.radiusM)}" else "PULANG ON"
+                        } else null,
+                        checked = s.homeModeActive,
+                        onChange = { on ->
+                            if (on && !s.homeZone.configured) {
+                                activeMapPicker = MapZoneType.HOME
+                            } else {
+                                vm.updateSettings { st ->
+                                    st.copy(
+                                        homeModeActive = on,
+                                        homeZone = st.homeZone.copy(enabled = on)
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        MapZoneSummaryBar(
+                            zone = s.homeZone,
+                            accentColor = c.accent,
+                            buttonLabel = if (s.homeZone.configured) "Ubah Titik Pulang" else "Set Titik Basecamp",
+                            onOpenMap = { activeMapPicker = MapZoneType.HOME }
+                        )
+                    }
+
                     LineDivider()
-                    // Radius Peta Whitelist
+
+                    // 2. Whitelist Radius Peta
                     FilterBlock(
                         title = "Whitelist Radius Peta",
-                        subtitle = "Terima order dengan tujuan di dalam lingkaran peta",
+                        info = "Hanya menerima order dengan titik tujuan berada di dalam lingkaran radius peta yang ditentukan.",
                         badge = if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {
                             formatMeters(s.mapWhitelist.radiusM)
                         } else null,
@@ -488,11 +491,13 @@ fun DashboardScreen(
                             onOpenMap = { activeMapPicker = MapZoneType.WHITELIST }
                         )
                     }
+
                     LineDivider()
-                    // Radius Peta Blacklist
+
+                    // 3. Blacklist Radius Peta
                     FilterBlock(
                         title = "Blacklist Radius Peta",
-                        subtitle = "Tolak order dengan tujuan di dalam lingkaran merah",
+                        info = "Menolak otomatis order dengan titik tujuan berada di dalam lingkaran zona merah yang dihindari.",
                         badge = if (s.mapBlacklist.enabled && s.mapBlacklist.configured) {
                             formatMeters(s.mapBlacklist.radiusM)
                         } else null,
@@ -514,10 +519,13 @@ fun DashboardScreen(
                             onOpenMap = { activeMapPicker = MapZoneType.BLACKLIST }
                         )
                     }
+
                     LineDivider()
+
+                    // 4. Whitelist Kata Kunci
                     FilterBlock(
                         title = "Whitelist Kata Kunci",
-                        subtitle = "Hanya order yang tujuannya cocok kata kunci",
+                        info = "Hanya menerima order yang alamat tujuannya mengandung salah satu kata kunci area yang didaftarkan.",
                         badge = if (s.addressFilter && s.addressKeyword.isNotBlank()) {
                             AddressTemplates.count(s.addressKeyword).toString() + " area"
                         } else null,
@@ -530,10 +538,13 @@ fun DashboardScreen(
                             onValueChange = { t -> vm.updateSettings { st -> st.copy(addressKeyword = t) } }
                         )
                     }
+
                     LineDivider()
+
+                    // 5. Blacklist Kata Kunci
                     FilterBlock(
                         title = "Blacklist Kata Kunci",
-                        subtitle = "Tolak order yang tujuannya cocok kata kunci",
+                        info = "Menolak order yang alamat tujuannya mengandung kata kunci area yang masuk daftar blokir.",
                         badge = if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
                             AddressTemplates.count(s.addressBlacklist).toString() + " area"
                         } else null,
@@ -546,18 +557,7 @@ fun DashboardScreen(
                             onValueChange = { t -> vm.updateSettings { st -> st.copy(addressBlacklist = t) } }
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Hanya alamat tujuan yang diperiksa (alamat penjemputan diabaikan). Blacklist selalu menang jika bentrok dengan whitelist.",
-                        color = c.textSecondary,
-                        fontSize = 11.sp
-                    )
                 }
-            }
-
-            // Node Inspector
-            item(key = "inspector") {
-                NodeInspectorCard(connected = connected)
             }
         }
     }
@@ -649,87 +649,20 @@ private fun MapZoneSummaryBar(
 @Composable
 private fun FilterBlock(
     title: String,
-    subtitle: String,
+    info: String? = null,
     badge: String? = null,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column {
-        ToggleRow(title = title, subtitle = subtitle, checked = checked, onChange = onChange, badge = badge)
+        ToggleRow(title = title, checked = checked, onChange = onChange, badge = badge, info = info)
         AnimatedVisibility(
             visible = checked,
             enter = expandVertically(tween(140)) + fadeIn(tween(140)),
             exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
         ) {
             Column(modifier = Modifier.padding(bottom = 8.dp), content = content)
-        }
-    }
-}
-
-@Composable
-private fun NodeInspectorCard(connected: Boolean) {
-    val c = ModeTheme.colors
-    val clipboard = LocalClipboardManager.current
-    var expanded by remember { mutableStateOf(false) }
-
-    AppCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                SectionTitle("Node Inspector")
-                Text(
-                    text = if (connected) {
-                        "Ketuk untuk melihat teks layar inDrive terakhir yang terbaca"
-                    } else {
-                        "Service belum terhubung, aktifkan dulu agar bisa membaca layar"
-                    },
-                    color = c.textSecondary,
-                    fontSize = 11.sp
-                )
-            }
-            Text(
-                text = if (expanded) "[▲]" else "[▼]",
-                color = c.cyan,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
-            )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(tween(140)) + fadeIn(tween(140)),
-            exit = shrinkVertically(tween(120)) + fadeOut(tween(100))
-        ) {
-            val dumpText = AppRepository.lastDump
-            Column {
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp)
-                        .background(c.surface2, RoundedCornerShape(6.dp))
-                        .border(1.dp, c.border, RoundedCornerShape(6.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(8.dp)
-                ) {
-                    Text(
-                        text = dumpText,
-                        color = c.textPrimary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = "Salin hasil baca",
-                    onClick = { clipboard.setText(AnnotatedString(dumpText)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
         }
     }
 }

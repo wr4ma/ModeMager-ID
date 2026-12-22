@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +28,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +84,7 @@ fun AppCard(
 }
 
 @Composable
-fun SectionTitle(text: String) {
+fun SectionTitle(text: String, info: String? = null) {
     val c = ModeTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -98,6 +101,65 @@ fun SectionTitle(text: String) {
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp
+        )
+        if (!info.isNullOrBlank()) {
+            Spacer(Modifier.width(6.dp))
+            InfoBadge(title = text, message = info)
+        }
+    }
+}
+
+@Composable
+fun InfoBadge(title: String, message: String) {
+    val c = ModeTheme.colors
+    var open by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .size(17.dp)
+            .clip(CircleShape)
+            .background(c.surface2)
+            .border(1.dp, c.cyan.copy(alpha = 0.55f), CircleShape)
+            .clickable { open = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "i",
+            color = c.cyan,
+            fontSize = 10.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            containerColor = c.surface,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = {
+                Text(
+                    text = ">_ $title",
+                    color = c.accent,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = message,
+                    color = c.textPrimary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { open = false }) {
+                    Text("OK", color = c.cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
 }
@@ -202,47 +264,50 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
 @Composable
 fun ToggleRow(
     title: String,
-    subtitle: String?,
+    subtitle: String? = null,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
-    badge: String? = null
+    badge: String? = null,
+    info: String? = null
 ) {
     val c = ModeTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = c.textPrimary,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (!badge.isNullOrBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "[$badge]",
-                        color = c.cyan,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(c.cyan.copy(alpha = 0.12f))
-                            .border(1.dp, c.cyan.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = c.textPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (!info.isNullOrBlank()) {
+                Spacer(Modifier.width(6.dp))
+                InfoBadge(title = title, message = info)
             }
-            if (subtitle != null) {
-                Text(text = subtitle, color = c.textSecondary, fontSize = 11.5.sp)
+            if (!badge.isNullOrBlank()) {
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "[$badge]",
+                    color = c.cyan,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(c.cyan.copy(alpha = 0.12f))
+                        .border(1.dp, c.cyan.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Switch(
             checked = checked,
             onCheckedChange = onChange,
