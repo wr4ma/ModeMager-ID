@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import kotlin.math.abs
 import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
@@ -39,7 +40,10 @@ object FloatingPanel {
     }
 
     fun hide(context: Context) {
-        context.stopService(Intent(context, FloatingPanelService::class.java))
+        try {
+            context.stopService(Intent(context, FloatingPanelService::class.java))
+        } catch (_: Exception) {
+        }
     }
 }
 
@@ -65,6 +69,7 @@ class FloatingPanelService : Service() {
     private var statusText: TextView? = null
     private var featuresText: TextView? = null
     private var batteryText: TextView? = null
+    private var collapseBtn: TextView? = null
     private var lastBattery = ""
     private var homeButton: TextView? = null
     private var homeBg: GradientDrawable? = null
@@ -107,6 +112,21 @@ class FloatingPanelService : Service() {
         return g
     }
 
+    private fun closeFloatingPanel() {
+        handler.removeCallbacks(refresh)
+        AppRepository.updateSettings { st -> st.copy(floatingPanel = false) }
+        try {
+            panel?.let { windowManager?.removeViewImmediate(it) }
+        } catch (_: Exception) {
+            try {
+                panel?.let { windowManager?.removeView(it) }
+            } catch (_: Exception) {
+            }
+        }
+        panel = null
+        stopSelf()
+    }
+
     private fun createPanel() {
         AppRepository.init(applicationContext)
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -123,8 +143,14 @@ class FloatingPanelService : Service() {
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
-        header.setBackgroundColor(colorHeaderBg)
-        header.setPadding(dp(5), dp(3), dp(5), dp(3))
+        val headerBg = roundedBg(colorHeaderBg, 5)
+        header.background = headerBg
+        header.setPadding(dp(6), dp(2), dp(2), dp(2))
+
+        val dragArea = LinearLayout(this)
+        dragArea.orientation = LinearLayout.HORIZONTAL
+        dragArea.gravity = Gravity.CENTER_VERTICAL
+        dragArea.setPadding(0, dp(4), dp(4), dp(4))
 
         val prompt = TextView(this)
         prompt.text = ">_"
@@ -132,7 +158,7 @@ class FloatingPanelService : Service() {
         prompt.textSize = 10f
         prompt.typeface = Typeface.MONOSPACE
         prompt.setTypeface(prompt.typeface, Typeface.BOLD)
-        header.addView(prompt)
+        dragArea.addView(prompt)
 
         val title = TextView(this)
         title.text = " MODEMAGER"
@@ -140,9 +166,7 @@ class FloatingPanelService : Service() {
         title.textSize = 10.5f
         title.typeface = Typeface.MONOSPACE
         title.setTypeface(title.typeface, Typeface.BOLD)
-        header.addView(title, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
+        dragArea.addView(title)
 
         val battery = TextView(this)
         battery.textSize = 9.5f
@@ -153,19 +177,47 @@ class FloatingPanelService : Service() {
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
         batteryLp.leftMargin = dp(5)
-        header.addView(battery, batteryLp)
+        dragArea.addView(battery, batteryLp)
         batteryText = battery
 
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(dragArea, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val minBtn = TextView(this)
+        minBtn.text = "−"
+        minBtn.gravity = Gravity.CENTER
+        minBtn.setTextColor(colorCyan)
+        minBtn.textSize = 13f
+        minBtn.typeface = Typeface.MONOSPACE
+        minBtn.setTypeface(minBtn.typeface, Typeface.BOLD)
+        minBtn.minWidth = dp(28)
+        minBtn.minHeight = dp(28)
+        val minBg = roundedBg(colorSurface2, 4)
+        minBg.setStroke(dp(1), colorBorder)
+        minBtn.background = minBg
+        minBtn.setOnClickListener {
+            collapsed = !collapsed
+            updatePanel(force = true)
+        }
+        val minLp = LinearLayout.LayoutParams(dp(28), dp(28))
+        minLp.rightMargin = dp(4)
+        header.addView(minBtn, minLp)
+        collapseBtn = minBtn
 
         val close = TextView(this)
-        close.text = "[X]"
-        close.setTextColor(colorMuted)
-        close.textSize = 10f
+        close.text = "✕"
+        close.gravity = Gravity.CENTER
+        close.setTextColor(colorError)
+        close.textSize = 12f
         close.typeface = Typeface.MONOSPACE
-        close.setPadding(dp(4), dp(1), dp(1), dp(1))
-        close.setOnClickListener { stopSelf() }
-        header.addView(close)
+        close.setTypeface(close.typeface, Typeface.BOLD)
+        close.minWidth = dp(30)
+        close.minHeight = dp(28)
+        val closeBg = roundedBg(0x28FF4D6D, 4)
+        closeBg.setStroke(dp(1), colorError)
+        close.background = closeBg
+        close.setOnClickListener { closeFloatingPanel() }
+        header.addView(close, LinearLayout.LayoutParams(dp(30), dp(28)))
+
         root.addView(header)
 
         val status = TextView(this)
@@ -189,7 +241,7 @@ class FloatingPanelService : Service() {
         homeBtn.textSize = 9.5f
         homeBtn.typeface = Typeface.MONOSPACE
         homeBtn.setTypeface(homeBtn.typeface, Typeface.BOLD)
-        homeBtn.setPadding(dp(6), dp(5), dp(6), dp(5))
+        homeBtn.setPadding(dp(6), dp(6), dp(6), dp(6))
         val hb = roundedBg(colorSurface2, 5)
         hb.setStroke(dp(1), colorBorder)
         homeBtn.background = hb
@@ -225,7 +277,7 @@ class FloatingPanelService : Service() {
         toggle.setOnClickListener {
             if (!AuthManager.isAuthorized) {
                 Toast.makeText(applicationContext, "Silakan login di ModeMager dulu", Toast.LENGTH_SHORT).show()
-                stopSelf()
+                closeFloatingPanel()
                 return@setOnClickListener
             }
             if (AppRepository.remainingCooldownSec() > 0) {
@@ -243,7 +295,7 @@ class FloatingPanelService : Service() {
         ))
         toggleButton = toggle
 
-        val panelWidth = minOf(dp(168), resources.displayMetrics.widthPixels - dp(16))
+        val panelWidth = minOf(dp(196), resources.displayMetrics.widthPixels - dp(16))
         val p = WindowManager.LayoutParams(
             panelWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -260,7 +312,7 @@ class FloatingPanelService : Service() {
         var startY = 0
         var touchX = 0f
         var touchY = 0f
-        header.setOnTouchListener { _: View, event: MotionEvent ->
+        dragArea.setOnTouchListener { _: View, event: MotionEvent ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = p.x
@@ -270,7 +322,7 @@ class FloatingPanelService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val moved = Math.abs(event.rawX - touchX) + Math.abs(event.rawY - touchY)
+                    val moved = abs(event.rawX - touchX) + abs(event.rawY - touchY)
                     if (moved < dp(8)) {
                         collapsed = !collapsed
                         updatePanel(force = true)
@@ -366,7 +418,8 @@ class FloatingPanelService : Service() {
         val featuresStr = if (features.isEmpty()) {
             "// NO ACTIVE FILTER"
         } else {
-            features.joinToString("\n") { "[✓] " + it }
+            features.joinToString("
+") { "[✓] " + it }
         }
 
         if (force || status != lastStatus) {
@@ -387,6 +440,7 @@ class FloatingPanelService : Service() {
             featuresText?.text = featuresStr
         }
 
+        collapseBtn?.text = if (collapsed) "+" else "−"
         featuresText?.visibility = if (collapsed) View.GONE else View.VISIBLE
         homeButton?.visibility = if (collapsed) View.GONE else View.VISIBLE
 
@@ -424,8 +478,12 @@ class FloatingPanelService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(refresh)
         try {
-            panel?.let { windowManager?.removeView(it) }
+            panel?.let { windowManager?.removeViewImmediate(it) }
         } catch (_: Exception) {
+            try {
+                panel?.let { windowManager?.removeView(it) }
+            } catch (_: Exception) {
+            }
         }
         panel = null
         super.onDestroy()
