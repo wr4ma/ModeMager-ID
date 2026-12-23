@@ -418,8 +418,7 @@ class FloatingPanelService : Service() {
         val featuresStr = if (features.isEmpty()) {
             "// NO ACTIVE FILTER"
         } else {
-            features.joinToString("
-") { "[✓] " + it }
+            features.joinToString("\n") { "[✓] " + it }
         }
 
         if (force || status != lastStatus) {
