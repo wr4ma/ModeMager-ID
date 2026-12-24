@@ -308,7 +308,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             ToggleDropdownRow(
                 title = "Auto Terima Order",
-                info = "Normal: langsung klik Terima pada order yang lolos filter.\nTawaran Tertinggi: otomatis memilih nominal tawaran tertinggi lalu menekan Tawarkan.",
+                info = "Normal: langsung klik Terima pada order yang lolos filter.\nTawaran Tertinggi: otomatis memilih nominal tawaran tertinggi untuk harga >= Rp10.000 (harga di bawah Rp10.000 otomatis pakai mode Normal).",
                 checked = s.autoAuction,
                 onChange = { on ->
                     vm.updateSettings { st -> st.copy(autoAuction = on) }

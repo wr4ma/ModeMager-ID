@@ -902,7 +902,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val tapMaxMs = if (fastPathMatched) 140L else 335L
 
         if (status == OrderStatus.PASSED) {
-            if (OrderFilterEngine.isOfferHighestAllowed(s)) {
+            val useOfferHighest = OrderFilterEngine.isOfferHighestAllowed(s) && price != null && price >= 10_000
+            val useNormalAccept = OrderFilterEngine.isAuctionAllowed(s) ||
+                (OrderFilterEngine.isOfferHighestAllowed(s) && !useOfferHighest)
+            if (useOfferHighest) {
                 val submitOfferBtn = findSubmitOfferButton(windowItems) ?: findSubmitOfferButton(allItems)
                 val offer = findHighestOffer(windowItems, price, button)
                     ?: findHighestOffer(allItems, price, button)
@@ -982,7 +985,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     }
                     needsRetry = true
                 }
-            } else if (OrderFilterEngine.isAuctionAllowed(s)) {
+            } else if (useNormalAccept) {
                 val gate = clickGate("terima|" + sig, detailCooldown, maxAttempts = 3)
                 if (gate.first == 0) {
                     scheduleHumanTap(
@@ -1146,10 +1149,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 needsRetry = true
             } else if (status == OrderStatus.PASSED && !clickedOne) {
                 cancelAutoRefresh()
-                val inlineOfferMode = OrderFilterEngine.isOfferHighestAllowed(s)
+                val inlineOfferMode = OrderFilterEngine.isOfferHighestAllowed(s) && price != null && price >= 10_000
+                val inlineNormalMode = OrderFilterEngine.isAuctionAllowed(s) ||
+                    (OrderFilterEngine.isOfferHighestAllowed(s) && !inlineOfferMode)
                 val inlineOffer = if (inlineOfferMode) findHighestOffer(card.items, price, null) else null
                 val inlineSubmitOffer = if (inlineOfferMode) findSubmitOfferButton(card.items) else null
-                val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !inlineOfferMode) {
+                val inlineAccept = if (inlineNormalMode) {
                     findAcceptButton(card.items)
                 } else {
                     null

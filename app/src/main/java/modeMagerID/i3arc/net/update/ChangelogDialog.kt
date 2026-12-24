@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 45,
+            title = "Aturan Harga Tawaran Tertinggi",
+            changes = listOf(
+                "Pada mode Tawaran Tertinggi, order dengan harga di bawah Rp10.000 otomatis diterima dengan mode Normal (tanpa tawar tertinggi)."
+            )
+        ),
+        ChangelogEntry(
             version = 44,
             title = "Perbaikan Splitscreen inDrive + Maps",
             changes = listOf(
