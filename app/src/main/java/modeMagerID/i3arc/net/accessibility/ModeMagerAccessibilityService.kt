@@ -61,6 +61,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var lastClickedListOrder: ScreenOrder? = null
     private var lastClickedListAt = 0L
 
+    private var lastPassedListOrder: ScreenOrder? = null
+    private var lastPassedListAt = 0L
+
     private var scheduledActionKey: String? = null
     private var scheduledActionAt = 0L
     private var lastWarningHandledAt = 0L
@@ -701,6 +704,27 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return true
     }
 
+    private fun isFastPathMatch(order: ScreenOrder): Boolean {
+        val cached = lastPassedListOrder ?: return false
+        if (SystemClock.elapsedRealtime() - lastPassedListAt > 6000L) return false
+        if (order.priceRp != null && cached.priceRp != null && order.priceRp != cached.priceRp) return false
+        if (order.pickupDistanceM != null && cached.pickupDistanceM != null && order.pickupDistanceM != cached.pickupDistanceM) {
+            return false
+        }
+        val d1 = order.destinationText.trim()
+        val d2 = cached.destinationText.trim()
+        if (d1.isNotEmpty() && d2.isNotEmpty() &&
+            !d1.equals(d2, ignoreCase = true) &&
+            !d1.contains(d2, ignoreCase = true) &&
+            !d2.contains(d1, ignoreCase = true)
+        ) {
+            return false
+        }
+        val priceMatch = order.priceRp != null && order.priceRp == cached.priceRp
+        val destMatch = d1.isNotEmpty() && d2.isNotEmpty()
+        return priceMatch || destMatch
+    }
+
     private fun handleDetail(
         windowItems: List<NodeItem>,
         allItems: List<NodeItem>,
@@ -735,13 +759,27 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             destinationText = destination
         )
         val eval = evaluateOrder(order, s)
-        val status = eval.first
-        var reason = eval.second
+        val fastPathMatched = eval.first != OrderStatus.REJECTED && isFastPathMatch(order)
+        if (eval.first == OrderStatus.REJECTED) {
+            lastPassedListOrder = null
+        }
+        val status = if (eval.first == OrderStatus.UNREADABLE && fastPathMatched) {
+            OrderStatus.PASSED
+        } else {
+            eval.first
+        }
+        var reason = if (eval.first == OrderStatus.UNREADABLE && fastPathMatched) {
+            "Fast-Path: lolos dari daftar"
+        } else {
+            eval.second
+        }
         val sig = signature(order)
         var needsRetry = status == OrderStatus.UNREADABLE
 
         val detailCooldown = if (s.humanizeInput) Random.nextLong(1150L, 1650L) else 650L
         val offerCooldown = if (s.humanizeInput) Random.nextLong(1250L, 1750L) else 850L
+        val tapMinMs = if (fastPathMatched) 65L else 175L
+        val tapMaxMs = if (fastPathMatched) 140L else 335L
 
         if (status == OrderStatus.PASSED) {
             if (OrderFilterEngine.isOfferHighestAllowed(s)) {
@@ -756,7 +794,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         val clickableChip = findClickableAncestor(offer.node) ?: offer.node
                         val followUp: (() -> Unit)? = if (submitOfferBtn != null) {
                             {
-                                val step2Delay = if (s.humanizeInput) Random.nextLong(190L, 340L) else 150L
+                                val step2Delay = when {
+                                    fastPathMatched && s.humanizeInput -> Random.nextLong(95L, 175L)
+                                    fastPathMatched -> 75L
+                                    s.humanizeInput -> Random.nextLong(190L, 340L)
+                                    else -> 150L
+                                }
                                 handler.postDelayed({
                                     try {
                                         performTap(
@@ -779,11 +822,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                             winBounds = winBounds,
                             isVisible = offer.isVisible,
                             s = s,
-                            minDelayMs = 175L,
-                            maxDelayMs = 330L,
+                            minDelayMs = tapMinMs,
+                            maxDelayMs = tapMaxMs,
                             followUp = followUp
                         )
-                        reason = "Lolos, tawaran tertinggi " + formatRupiah(offerPrice) + " diklik"
+                        reason = (if (fastPathMatched) "Fast-Path, t" else "Lolos, t") +
+                            "awaran tertinggi " + formatRupiah(offerPrice) + " diklik"
                         needsRetry = true
                     } else if (gate.first == 1) {
                         needsRetry = true
@@ -800,10 +844,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                             winBounds = winBounds,
                             isVisible = submitOfferBtn.isVisible,
                             s = s,
-                            minDelayMs = 175L,
-                            maxDelayMs = 325L
+                            minDelayMs = tapMinMs,
+                            maxDelayMs = tapMaxMs
                         )
-                        reason = "Lolos, tombol Tawarkan diklik"
+                        reason = if (fastPathMatched) "Fast-Path, tombol Tawarkan diklik" else "Lolos, tombol Tawarkan diklik"
                         needsRetry = true
                     } else {
                         needsRetry = gate.first == 1
@@ -828,10 +872,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         winBounds = winBounds,
                         isVisible = button.isVisible,
                         s = s,
-                        minDelayMs = 175L,
-                        maxDelayMs = 335L
+                        minDelayMs = tapMinMs,
+                        maxDelayMs = tapMaxMs
                     )
-                    reason = "Lolos, Terima diklik otomatis"
+                    reason = if (fastPathMatched) "Fast-Path, Terima diklik otomatis" else "Lolos, Terima diklik otomatis"
                     needsRetry = true
                 } else if (gate.first == 1) {
                     needsRetry = true
@@ -982,34 +1026,72 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 needsRetry = true
             } else if (status == OrderStatus.PASSED && !clickedOne) {
                 cancelAutoRefresh()
-                val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !OrderFilterEngine.isOfferHighestAllowed(s)) {
+                val inlineOfferMode = OrderFilterEngine.isOfferHighestAllowed(s)
+                val inlineOffer = if (inlineOfferMode) findHighestOffer(card.items, price, null) else null
+                val inlineSubmitOffer = if (inlineOfferMode) findSubmitOfferButton(card.items) else null
+                val inlineAccept = if (OrderFilterEngine.isAuctionAllowed(s) && !inlineOfferMode) {
                     findAcceptButton(card.items)
                 } else {
                     null
                 }
                 val gate = clickGate("row|" + sig, rowCooldown, maxAttempts = 2)
                 if (gate.first == 0) {
-                    val targetNode = inlineAccept?.node ?: findInfoClickTarget(card)
-                    val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, winBounds)
-                    scheduleHumanTap(
-                        actionKey = "row|" + sig + "|" + gate.second,
-                        node = targetNode,
-                        bounds = targetBounds,
-                        winBounds = winBounds,
-                        isVisible = true,
-                        s = s,
-                        minDelayMs = 140L,
-                        maxDelayMs = 285L
-                    )
+                    val nowPassed = SystemClock.elapsedRealtime()
+                    lastClickedListOrder = order
+                    lastClickedListAt = nowPassed
+                    lastPassedListOrder = order
+                    lastPassedListAt = nowPassed
+
+                    if (inlineOffer != null && inlineSubmitOffer != null) {
+                        val offerPrice = OrderParser.parsePriceRp(inlineOffer.text) ?: 0
+                        val clickableChip = findClickableAncestor(inlineOffer.node) ?: inlineOffer.node
+                        val step2Delay = if (s.humanizeInput) Random.nextLong(110L, 195L) else 80L
+                        scheduleHumanTap(
+                            actionKey = "row_offer|" + sig + "|" + gate.second,
+                            node = clickableChip,
+                            bounds = inlineOffer.bounds,
+                            winBounds = winBounds,
+                            isVisible = inlineOffer.isVisible,
+                            s = s,
+                            minDelayMs = 85L,
+                            maxDelayMs = 175L,
+                            followUp = {
+                                handler.postDelayed({
+                                    try {
+                                        performTap(
+                                            inlineSubmitOffer.node,
+                                            inlineSubmitOffer.bounds,
+                                            winBounds,
+                                            inlineSubmitOffer.isVisible,
+                                            humanize = s.humanizeInput
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                }, step2Delay)
+                            }
+                        )
+                        reason = "Inline: tawaran tertinggi " + formatRupiah(offerPrice) + " diklik dari daftar"
+                    } else {
+                        val targetNode = inlineAccept?.node ?: findInfoClickTarget(card)
+                        val targetBounds = inlineAccept?.bounds ?: safeCardTapBounds(rowBounds, safeListTop, safeListBottom, winBounds)
+                        scheduleHumanTap(
+                            actionKey = "row|" + sig + "|" + gate.second,
+                            node = targetNode,
+                            bounds = targetBounds,
+                            winBounds = winBounds,
+                            isVisible = true,
+                            s = s,
+                            minDelayMs = if (inlineAccept != null) 85L else 110L,
+                            maxDelayMs = if (inlineAccept != null) 180L else 220L
+                        )
+                        reason = if (inlineAccept != null) {
+                            "Lolos, Terima diklik langsung dari daftar"
+                        } else {
+                            "Lolos, order dibuka otomatis (Fast-Path)"
+                        }
+                    }
                     clickedOne = true
                     needsRetry = true
-                    lastClickedListOrder = order
-                    lastClickedListAt = SystemClock.elapsedRealtime()
-                    reason = if (inlineAccept != null) {
-                        "Lolos, Terima diklik langsung dari daftar"
-                    } else {
-                        "Lolos, order dibuka otomatis"
-                    }
                 } else if (gate.first == 1) {
                     needsRetry = true
                 }
