@@ -70,6 +70,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private var refreshScheduled = false
     private var lastRefreshAt = 0L
+    private var refreshCountSinceBreak = 0
+    private var nextRefreshBreakAt = Random.nextInt(12, 19)
+
+    private var lastSkipActionAt = 0L
+    private var skipBurstGapMs = 0L
 
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
@@ -139,7 +144,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (refreshScheduled) return
         val s = AppRepository.settings
         if (!AuthManager.isAuthorized || !AppRepository.monitoring || !s.autoRefreshOrder) return
-        val delayMs = Random.nextLong(1000L, 2001L)
+        refreshCountSinceBreak++
+        val delayMs = if (s.humanizeInput && refreshCountSinceBreak >= nextRefreshBreakAt) {
+            refreshCountSinceBreak = 0
+            nextRefreshBreakAt = Random.nextInt(12, 19)
+            Random.nextLong(2400L, 3501L)
+        } else {
+            Random.nextLong(1000L, 2001L)
+        }
         refreshScheduled = true
         handler.postDelayed(autoRefreshRunnable, delayMs)
     }
@@ -1096,33 +1108,43 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     needsRetry = true
                 }
             } else if (status == OrderStatus.REJECTED && s.autoSkipOrder) {
-                val hideBtn = card.items.firstOrNull {
-                    it.viewId.contains("options_container_hide", ignoreCase = true) ||
-                        it.text.equals("Sembunyikan", ignoreCase = true)
-                }
-                if (hideBtn != null && hideBtn.bounds.left < winBounds.right) {
-                    scheduleHumanTap(
-                        actionKey = "hide|" + sig,
-                        node = hideBtn.node,
-                        bounds = hideBtn.bounds,
-                        winBounds = winBounds,
-                        isVisible = hideBtn.isVisible,
-                        s = s,
-                        minDelayMs = 200L,
-                        maxDelayMs = 380L
-                    )
-                    reason += " (disembunyikan)"
-                } else if (rowBounds.centerY() in safeListTop..safeListBottom && canSkip("skip|" + sig)) {
-                    val swipeDelay = if (s.humanizeInput) Random.nextLong(220L, 410L) else 60L
-                    handler.postDelayed({
-                        try {
-                            if (AuthManager.isAuthorized && AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
-                                swipeRight(rowBounds, winBounds, humanize = s.humanizeInput)
+                val nowSkip = SystemClock.elapsedRealtime()
+                val skipReady = !s.humanizeInput || (nowSkip - lastSkipActionAt >= skipBurstGapMs)
+                if (!skipReady) {
+                    needsRetry = true
+                } else {
+                    val hideBtn = card.items.firstOrNull {
+                        it.viewId.contains("options_container_hide", ignoreCase = true) ||
+                            it.text.equals("Sembunyikan", ignoreCase = true)
+                    }
+                    if (hideBtn != null && hideBtn.bounds.left < winBounds.right) {
+                        lastSkipActionAt = nowSkip
+                        skipBurstGapMs = if (s.humanizeInput) Random.nextLong(420L, 780L) else 0L
+                        scheduleHumanTap(
+                            actionKey = "hide|" + sig,
+                            node = hideBtn.node,
+                            bounds = hideBtn.bounds,
+                            winBounds = winBounds,
+                            isVisible = hideBtn.isVisible,
+                            s = s,
+                            minDelayMs = 200L,
+                            maxDelayMs = 380L
+                        )
+                        reason += " (disembunyikan)"
+                    } else if (rowBounds.centerY() in safeListTop..safeListBottom && canSkip("skip|" + sig)) {
+                        lastSkipActionAt = nowSkip
+                        skipBurstGapMs = if (s.humanizeInput) Random.nextLong(420L, 780L) else 0L
+                        val swipeDelay = if (s.humanizeInput) Random.nextLong(220L, 410L) else 60L
+                        handler.postDelayed({
+                            try {
+                                if (AuthManager.isAuthorized && AppRepository.monitoring && AppRepository.remainingCooldownSec() == 0) {
+                                    swipeRight(rowBounds, winBounds, humanize = s.humanizeInput)
+                                }
+                            } catch (_: Exception) {
                             }
-                        } catch (_: Exception) {
-                        }
-                    }, swipeDelay)
-                    reason += " (order di-skip otomatis)"
+                        }, swipeDelay)
+                        reason += " (order di-skip otomatis)"
+                    }
                 }
             }
 

@@ -1,0 +1,204 @@
+package modeMagerID.i3arc.net.update
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import modeMagerID.i3arc.net.ui.theme.ModeTheme
+
+data class ChangelogEntry(
+    val version: Int,
+    val title: String,
+    val changes: List<String>
+)
+
+object ChangelogHistory {
+    private const val PREFS_FILE = "modemager_settings"
+    private const val KEY_LAST_SEEN_VERSION = "lastSeenChangelogVersion"
+
+    val entries = listOf(
+        ChangelogEntry(
+            version = 42,
+            title = "Anti-Deteksi Split Screen & Riwayat APK",
+            changes = listOf(
+                "Jeda anti-burst khusus Auto Skip agar tetap aman tanpa memperlambat klik order yang lolos filter.",
+                "Micro-break ringan (2,4-3,5 detik sesekali) pada Auto Refresh agar pola tarikan lebih natural.",
+                "Arsip otomatis hingga 3 versi APK lama di folder released tanpa merusak link update OTA.",
+                "Dialog changelog otomatis menampilkan 3 versi terakhir saat pertama kali dibuka setelah update."
+            )
+        ),
+        ChangelogEntry(
+            version = 41,
+            title = "Auto Terima Order Terpadu",
+            changes = listOf(
+                "Menggabungkan Auto Terima Order & Tawaran Tertinggi menjadi satu kontrol dengan dropdown Normal / Tawaran Tertinggi."
+            )
+        ),
+        ChangelogEntry(
+            version = 40,
+            title = "Optimasi Inline-First & Fast-Path",
+            changes = listOf(
+                "Menambahkan Inline-First dan Fast-Path cache untuk mempercepat eksekusi order yang lolos filter."
+            )
+        ),
+        ChangelogEntry(
+            version = 39,
+            title = "Pembaruan Tema & Ikon",
+            changes = listOf(
+                "Pembaruan ikon launcher bertema cyberpunk terminal."
+            )
+        )
+    )
+
+    fun recentThree(): List<ChangelogEntry> = entries.take(3)
+
+    fun shouldShow(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        val lastSeen = prefs.getInt(KEY_LAST_SEEN_VERSION, -1)
+        val current = AppUpdateManager.getInstalledVersionCode(context)
+        return lastSeen < current
+    }
+
+    fun markSeen(context: Context) {
+        val current = AppUpdateManager.getInstalledVersionCode(context)
+        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_LAST_SEEN_VERSION, current)
+            .apply()
+    }
+}
+
+@Composable
+fun ChangelogHandler() {
+    val context = LocalContext.current
+    val updateState by AppUpdateManager.state.collectAsState()
+    var show by remember { mutableStateOf(ChangelogHistory.shouldShow(context)) }
+    val c = ModeTheme.colors
+
+    if (show && !updateState.showDialog) {
+        val recent = remember { ChangelogHistory.recentThree() }
+        AlertDialog(
+            onDismissRequest = {
+                ChangelogHistory.markSeen(context)
+                show = false
+            },
+            containerColor = c.surface,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = {
+                Column {
+                    Text(
+                        text = "Apa yang Baru",
+                        color = c.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Ringkasan 3 versi terakhir",
+                        color = c.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    recent.forEach { entry ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.surface2)
+                                .border(1.dp, c.border, RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "v${entry.version}",
+                                    color = c.cyan,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(c.cyan.copy(alpha = 0.14f))
+                                        .border(1.dp, c.cyan.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                                Text(
+                                    text = entry.title,
+                                    color = c.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            entry.changes.forEach { item ->
+                                Text(
+                                    text = "• $item",
+                                    color = c.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accent,
+                        contentColor = c.background
+                    ),
+                    onClick = {
+                        ChangelogHistory.markSeen(context)
+                        show = false
+                    }
+                ) {
+                    Text(
+                        text = "Mengerti",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        )
+    }
+}

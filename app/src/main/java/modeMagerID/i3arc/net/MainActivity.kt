@@ -62,6 +62,7 @@ import modeMagerID.i3arc.net.ui.theme.ModeMagerTheme
 import modeMagerID.i3arc.net.ui.theme.ModeTheme
 import modeMagerID.i3arc.net.update.AppUpdateManager
 import modeMagerID.i3arc.net.update.AutoUpdateHandler
+import modeMagerID.i3arc.net.update.ChangelogHandler
 import modeMagerID.i3arc.net.util.healAccessibility
 import modeMagerID.i3arc.net.viewmodel.MainViewModel
 
@@ -148,7 +149,10 @@ fun AppRoot(vm: MainViewModel) {
         when {
             splash -> SplashScreen()
             !isAuth -> LoginScreen(onSuccess = { })
-            else -> MainApp(vm)
+            else -> {
+                MainApp(vm)
+                ChangelogHandler()
+            }
         }
     }
 }
