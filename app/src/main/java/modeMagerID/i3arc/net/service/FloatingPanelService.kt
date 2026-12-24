@@ -114,7 +114,6 @@ class FloatingPanelService : Service() {
 
     private fun closeFloatingPanel() {
         handler.removeCallbacks(refresh)
-        AppRepository.updateSettings { st -> st.copy(floatingPanel = false) }
         try {
             panel?.let { windowManager?.removeViewImmediate(it) }
         } catch (_: Exception) {
