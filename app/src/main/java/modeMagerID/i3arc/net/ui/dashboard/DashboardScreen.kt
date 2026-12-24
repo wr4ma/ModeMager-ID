@@ -306,7 +306,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
             ToggleRow(
                 title = "Auto terima order",
-                info = "Otomatis membuka dan mengklik tombol Terima pada order yang lolos semua filter aktif.",
                 checked = s.autoAuction,
                 badge = if (s.autoAuction) "ON" else null,
                 onChange = { on ->
@@ -336,7 +335,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
             ToggleRow(
                 title = "Terima order Kurir",
-                info = "Mengizinkan pemrosesan order pengiriman barang/kurir selain order penumpang reguler.",
                 checked = s.autoCourier,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoCourier = on) } }
             )
@@ -351,7 +349,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
             ToggleRow(
                 title = "Auto refresh daftar order",
-                info = "Melakukan pull-to-refresh otomatis setiap 1–2 detik saat berada di daftar order inDrive agar order baru cepat masuk.",
                 checked = s.autoRefreshOrder,
                 badge = if (s.autoRefreshOrder) "1-2s" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoRefreshOrder = on) } }
@@ -378,61 +375,11 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         }
 
         AppCard(padding = 12.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle(
-                    text = "Mode Pulang (Basecamp)",
-                    info = "Mengutamakan order yang tujuan akhirnya mengarah ke radius titik pulang/basecamp Anda."
-                )
-                Spacer(Modifier.weight(1f))
-                if (s.homeModeActive && s.homeZone.configured) {
-                    Text(
-                        text = "[AKTIF]",
-                        color = c.cyan,
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            ToggleRow(
-                title = "Aktifkan Mode Pulang",
-                info = "Menggantikan whitelist tujuan sementara dengan zona basecamp pulang.",
-                checked = s.homeModeActive,
-                badge = if (s.homeModeActive && s.homeZone.configured) formatMeters(s.homeZone.radiusM) else null,
-                onChange = { on ->
-                    if (on && !s.homeZone.configured) {
-                        showHomeMapPicker = true
-                    } else {
-                        vm.updateSettings { st ->
-                            st.copy(
-                                homeModeActive = on,
-                                homeZone = st.homeZone.copy(enabled = on)
-                            )
-                        }
-                    }
-                }
-            )
-            Spacer(Modifier.height(6.dp))
-            ZoneActionRow(
-                configured = s.homeZone.configured,
-                summary = if (s.homeZone.configured) {
-                    "${s.homeZone.label} · ${formatMeters(s.homeZone.radiusM)}"
-                } else {
-                    "Titik pulang belum diatur"
-                },
-                accentColor = c.cyan,
-                onClick = { showHomeMapPicker = true }
-            )
-        }
-
-        AppCard(padding = 12.dp) {
             SectionTitle("Filter Order")
             Spacer(Modifier.height(4.dp))
 
             ToggleRow(
                 title = "Filter tarif",
-                info = "Hanya menerima order dengan tarif di antara batas minimal dan maksimal.",
                 checked = s.priceFilter,
                 badge = if (s.priceFilter) "${formatRupiah(s.minPrice)}–${formatRupiah(s.maxPrice)}" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(priceFilter = on) } }
@@ -461,7 +408,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             ToggleRow(
                 title = "Jarak jemput maksimal",
-                info = "Menolak order apabila jarak lokasi penjemputan dari posisi Anda melebihi batas.",
                 checked = s.distanceFilter,
                 badge = if (s.distanceFilter) "≤ ${formatMeters(s.maxDistanceM)}" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(distanceFilter = on) } }
@@ -480,7 +426,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             ToggleRow(
                 title = "Rating penumpang minimal",
-                info = "Menolak order dari penumpang dengan rating di bawah nilai minimal.",
                 checked = s.ratingFilter,
                 badge = if (s.ratingFilter) "★ ${String.format("%.2f", s.minRating)}" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(ratingFilter = on) } }
@@ -501,8 +446,42 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(4.dp))
 
             ToggleRow(
+                title = "Mode Pulang (Basecamp)",
+                info = "Menggantikan whitelist tujuan sementara agar hanya menerima order yang mengarah ke radius titik pulang/basecamp Anda.",
+                checked = s.homeModeActive,
+                badge = if (s.homeModeActive && s.homeZone.configured) formatMeters(s.homeZone.radiusM) else null,
+                onChange = { on ->
+                    if (on && !s.homeZone.configured) {
+                        showHomeMapPicker = true
+                    } else {
+                        vm.updateSettings { st ->
+                            st.copy(
+                                homeModeActive = on,
+                                homeZone = st.homeZone.copy(enabled = on)
+                            )
+                        }
+                    }
+                }
+            )
+            if (s.homeModeActive || s.homeZone.configured) {
+                Spacer(Modifier.height(4.dp))
+                ZoneActionRow(
+                    configured = s.homeZone.configured,
+                    summary = if (s.homeZone.configured) {
+                        "${s.homeZone.label} · ${formatMeters(s.homeZone.radiusM)}"
+                    } else {
+                        "Titik pulang belum diatur"
+                    },
+                    accentColor = c.cyan,
+                    onClick = { showHomeMapPicker = true }
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+
+            LineDivider()
+
+            ToggleRow(
                 title = "Whitelist zona peta",
-                info = "Hanya menerima order yang tujuannya berada di dalam radius lingkaran peta terpilih.",
                 checked = s.mapWhitelist.enabled,
                 badge = if (s.mapWhitelist.enabled && s.mapWhitelist.configured) formatMeters(s.mapWhitelist.radiusM) else null,
                 onChange = { on ->
@@ -532,7 +511,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             ToggleRow(
                 title = "Blacklist zona peta",
-                info = "Menolak otomatis semua order yang alamat tujuannya masuk ke dalam radius zona merah.",
                 checked = s.mapBlacklist.enabled,
                 badge = if (s.mapBlacklist.enabled && s.mapBlacklist.configured) formatMeters(s.mapBlacklist.radiusM) else null,
                 onChange = { on ->
@@ -563,7 +541,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             val wlCount = AddressTemplates.count(s.addressKeyword)
             ToggleRow(
                 title = "Whitelist kata kunci tujuan",
-                info = "Hanya menerima order jika teks tujuan mengandung salah satu wilayah/kata kunci pilihan.",
                 checked = s.addressFilter,
                 badge = if (s.addressFilter && wlCount > 0) "$wlCount area" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(addressFilter = on) } }
@@ -588,7 +565,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             val blCount = AddressTemplates.count(s.addressBlacklist)
             ToggleRow(
                 title = "Blacklist kata kunci tujuan",
-                info = "Menolak otomatis order apabila teks tujuan mengandung kata kunci atau wilayah yang dihindari.",
                 checked = s.addressBlacklistFilter,
                 badge = if (s.addressBlacklistFilter && blCount > 0) "$blCount area" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(addressBlacklistFilter = on) } }
