@@ -73,36 +73,84 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 return true
             }
 
-            service.handler.postDelayed({
-                try {
-                    val splitOk = service.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-                    if (!splitOk) {
-                        Toast.makeText(
-                            appCtx,
-                            "Perangkat tidak mendukung splitscreen otomatis, gunakan Mode Normal",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        return@postDelayed
-                    }
-                    service.handler.postDelayed({
-                        try {
-                            val mapsIntent = appCtx.packageManager.getLaunchIntentForPackage(MAPS_PACKAGE)
-                            if (mapsIntent != null) {
-                                mapsIntent.addFlags(
-                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
-                                )
-                                appCtx.startActivity(mapsIntent)
-                            } else {
-                                Toast.makeText(appCtx, "Google Maps belum terpasang", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (_: Exception) {
-                        }
-                    }, 550L)
-                } catch (_: Exception) {
-                }
-            }, 500L)
+            service.startSplitScreenSequence(appCtx)
             return true
         }
+    }
+
+    private fun isInDriveInSplitHalf(): Boolean {
+        val dm = resources.displayMetrics
+        val wins = findInDriveWindows()
+        if (wins.isEmpty()) return false
+        return wins[0].bounds.height() < (dm.heightPixels * 0.72f).toInt()
+    }
+
+    private fun launchMapsAdjacent(appCtx: Context) {
+        try {
+            val mapsIntent = appCtx.packageManager.getLaunchIntentForPackage(MAPS_PACKAGE)
+            if (mapsIntent != null) {
+                mapsIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                )
+                appCtx.startActivity(mapsIntent)
+            } else {
+                Toast.makeText(appCtx, "Google Maps belum terpasang", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startSplitScreenSequence(appCtx: Context) {
+        val startAt = SystemClock.elapsedRealtime()
+
+        fun waitForSplitAndOpenMaps(splitStartAt: Long) {
+            if (isInDriveInSplitHalf()) {
+                handler.postDelayed({ launchMapsAdjacent(appCtx) }, 260L)
+                return
+            }
+            if (SystemClock.elapsedRealtime() - splitStartAt >= 2400L) {
+                launchMapsAdjacent(appCtx)
+                return
+            }
+            handler.postDelayed({ waitForSplitAndOpenMaps(splitStartAt) }, 110L)
+        }
+
+        fun waitForInDriveWindow() {
+            val wins = findInDriveWindows()
+            if (wins.isNotEmpty()) {
+                handler.postDelayed({
+                    try {
+                        if (isInDriveInSplitHalf()) {
+                            launchMapsAdjacent(appCtx)
+                            return@postDelayed
+                        }
+                        val splitOk = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+                        if (!splitOk) {
+                            Toast.makeText(
+                                appCtx,
+                                "Perangkat tidak mendukung splitscreen otomatis, gunakan Mode Normal",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return@postDelayed
+                        }
+                        waitForSplitAndOpenMaps(SystemClock.elapsedRealtime())
+                    } catch (_: Exception) {
+                    }
+                }, 240L)
+                return
+            }
+            if (SystemClock.elapsedRealtime() - startAt >= 3200L) {
+                Toast.makeText(
+                    appCtx,
+                    "inDrive belum siap untuk splitscreen, coba lagi",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            handler.postDelayed({ waitForInDriveWindow() }, 120L)
+        }
+
+        handler.postDelayed({ waitForInDriveWindow() }, 280L)
     }
 
     private val handler = Handler(Looper.getMainLooper())

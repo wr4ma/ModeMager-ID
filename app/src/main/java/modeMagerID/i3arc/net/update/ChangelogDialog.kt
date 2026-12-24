@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 44,
+            title = "Perbaikan Splitscreen inDrive + Maps",
+            changes = listOf(
+                "Menunggu jendela inDrive aktif dan mengecil ke panel atas sebelum membuka Google Maps di panel bawah agar tidak tertumpuk saat cold-start."
+            )
+        ),
+        ChangelogEntry(
             version = 43,
             title = "Opsi Splitscreen inDrive + Maps",
             changes = listOf(
