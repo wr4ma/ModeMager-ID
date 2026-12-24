@@ -129,9 +129,9 @@ object OrderFilterEngine {
         return Pair(Verdict.FAIL, "Tujuan tidak ada di whitelist")
     }
 
-    fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction
+    fun isAuctionAllowed(s: AppSettings): Boolean = s.autoAuction && !s.autoOfferHighest
 
-    fun isOfferHighestAllowed(s: AppSettings): Boolean = s.autoOfferHighest
+    fun isOfferHighestAllowed(s: AppSettings): Boolean = s.autoAuction && s.autoOfferHighest
 
     fun shouldProcessOrder(o: ScreenOrder, s: AppSettings): Decision {
         val fails = mutableListOf<String>()

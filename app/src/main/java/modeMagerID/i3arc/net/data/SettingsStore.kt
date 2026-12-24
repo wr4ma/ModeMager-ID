@@ -14,10 +14,18 @@ object SettingsStore {
         } catch (_: IllegalArgumentException) {
             d.themeMode
         }
+        val rawAutoAuction = p.getBoolean("autoAuction", d.autoAuction)
+        val rawAutoOfferHighest = p.getBoolean("autoOfferHighest", d.autoOfferHighest)
+        val migratedUnified = p.getBoolean("autoAcceptUnified", false)
+        val unifiedAutoAuction = if (!migratedUnified && rawAutoOfferHighest && !rawAutoAuction) {
+            true
+        } else {
+            rawAutoAuction
+        }
         return AppSettings(
             themeMode = theme,
-            autoAuction = p.getBoolean("autoAuction", d.autoAuction),
-            autoOfferHighest = p.getBoolean("autoOfferHighest", d.autoOfferHighest),
+            autoAuction = unifiedAutoAuction,
+            autoOfferHighest = rawAutoOfferHighest,
             autoCourier = p.getBoolean("autoCourier", d.autoCourier),
             autoSkipOrder = p.getBoolean("autoSkipOrder", d.autoSkipOrder),
             autoRefreshOrder = p.getBoolean("autoRefreshOrder", d.autoRefreshOrder),
@@ -57,6 +65,7 @@ object SettingsStore {
             .putString("theme", s.themeMode.name)
             .putBoolean("autoAuction", s.autoAuction)
             .putBoolean("autoOfferHighest", s.autoOfferHighest)
+            .putBoolean("autoAcceptUnified", true)
             .putBoolean("autoCourier", s.autoCourier)
             .putBoolean("autoSkipOrder", s.autoSkipOrder)
             .putBoolean("autoRefreshOrder", s.autoRefreshOrder)

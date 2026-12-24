@@ -23,9 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -43,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -396,6 +402,107 @@ fun ToggleRow(
             }
         }
         Spacer(Modifier.width(10.dp))
+        CyberpunkSwitch(
+            checked = checked,
+            onCheckedChange = onChange
+        )
+    }
+}
+
+@Composable
+fun ToggleDropdownRow(
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelectOption: (Int) -> Unit,
+    info: String? = null
+) {
+    val c = ModeTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.getOrElse(selectedIndex) { options.firstOrNull() ?: "" }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = c.textPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!info.isNullOrBlank()) {
+                Spacer(Modifier.width(5.dp))
+                InfoBadge(title = title, message = info)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(TermControlShape)
+                    .background(c.surface2)
+                    .border(
+                        1.dp,
+                        if (checked) c.cyan.copy(alpha = 0.45f) else c.border,
+                        TermControlShape
+                    )
+                    .clickable { expanded = true }
+                    .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = selectedLabel,
+                    color = if (checked) c.cyan else c.textSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Pilih mode",
+                    tint = if (checked) c.cyan else c.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(c.surface)
+            ) {
+                options.forEachIndexed { idx, label ->
+                    val isSelected = idx == selectedIndex
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                color = if (isSelected) c.cyan else c.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectOption(idx)
+                        }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         CyberpunkSwitch(
             checked = checked,
             onCheckedChange = onChange

@@ -59,6 +59,7 @@ import modeMagerID.i3arc.net.ui.components.PrimaryButton
 import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
 import modeMagerID.i3arc.net.ui.components.StatusDot
+import modeMagerID.i3arc.net.ui.components.ToggleDropdownRow
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
@@ -304,31 +305,18 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         AppCard(padding = 12.dp) {
             SectionTitle("Aksi Order")
             Spacer(Modifier.height(4.dp))
-            ToggleRow(
-                title = "Auto terima order",
+            ToggleDropdownRow(
+                title = "Auto Terima Order",
+                info = "Normal: langsung klik Terima pada order yang lolos filter.\nTawaran Tertinggi: otomatis memilih nominal tawaran tertinggi lalu menekan Tawarkan.",
                 checked = s.autoAuction,
-                badge = if (s.autoAuction) "ON" else null,
                 onChange = { on ->
+                    vm.updateSettings { st -> st.copy(autoAuction = on) }
+                },
+                options = listOf("Normal", "Tawaran Tertinggi"),
+                selectedIndex = if (s.autoOfferHighest) 1 else 0,
+                onSelectOption = { idx ->
                     vm.updateSettings { st ->
-                        st.copy(
-                            autoAuction = on,
-                            autoOfferHighest = if (on) false else st.autoOfferHighest
-                        )
-                    }
-                }
-            )
-            LineDivider()
-            ToggleRow(
-                title = "Auto tawar tertinggi",
-                info = "Otomatis memilih nominal penawaran tertinggi yang tersedia di panel order lalu menekan Tawarkan.",
-                checked = s.autoOfferHighest,
-                badge = if (s.autoOfferHighest) "MAX" else null,
-                onChange = { on ->
-                    vm.updateSettings { st ->
-                        st.copy(
-                            autoOfferHighest = on,
-                            autoAuction = if (on) false else st.autoAuction
-                        )
+                        st.copy(autoOfferHighest = (idx == 1))
                     }
                 }
             )

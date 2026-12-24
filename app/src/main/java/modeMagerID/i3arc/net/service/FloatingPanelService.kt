@@ -391,8 +391,9 @@ class FloatingPanelService : Service() {
         }
         val features = ArrayList<String>()
         if (s.humanizeInput) features.add("Anti-Deteksi")
-        if (s.autoAuction) features.add("Auto Terima")
-        if (s.autoOfferHighest) features.add("Tawar Tertinggi")
+        if (s.autoAuction) {
+            features.add(if (s.autoOfferHighest) "Auto Terima: Max" else "Auto Terima: Normal")
+        }
         if (s.autoCourier) features.add("Auto Kurir")
         if (s.autoSkipOrder) features.add("Auto Skip")
         if (s.autoRefreshOrder) features.add("Auto Refresh")
