@@ -47,6 +47,7 @@ object SettingsStore {
             homeZone = MapZone.fromJson(p.getString("homeZone", null), 2500),
             homeModeActive = p.getBoolean("homeModeActive", d.homeModeActive),
             floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
+            splitScreenMaps = p.getBoolean("splitScreenMaps", d.splitScreenMaps),
             debugMode = p.getBoolean("debugMode", d.debugMode)
         )
     }
@@ -87,6 +88,7 @@ object SettingsStore {
             .putString("homeZone", s.homeZone.toJson())
             .putBoolean("homeModeActive", s.homeModeActive)
             .putBoolean("floatingPanel", s.floatingPanel)
+            .putBoolean("splitScreenMaps", s.splitScreenMaps)
             .putBoolean("debugMode", s.debugMode)
             .apply()
     }

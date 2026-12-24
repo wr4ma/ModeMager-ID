@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import modeMagerID.i3arc.net.accessibility.ModeMagerAccessibilityService
 import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
@@ -741,6 +742,13 @@ private fun StatusChip(label: String, ok: Boolean, onClick: () -> Unit, modifier
 }
 
 private fun openInDrive(context: android.content.Context) {
+    if (AppRepository.settings.splitScreenMaps) {
+        val launched = ModeMagerAccessibilityService.launchSplitScreenInDriveMaps(context)
+        if (!launched) {
+            Toast.makeText(context, "Aplikasi inDrive belum terpasang", Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
     val intent = context.packageManager.getLaunchIntentForPackage("sinet.startup.inDriver")
     if (intent != null) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

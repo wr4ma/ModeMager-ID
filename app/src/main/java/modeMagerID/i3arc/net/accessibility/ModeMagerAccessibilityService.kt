@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Path
@@ -15,7 +16,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -34,6 +37,7 @@ import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
+private const val MAPS_PACKAGE = "com.google.android.apps.maps"
 private const val EVENT_DELAY_MS = 100L
 private const val ORDER_RETRY_MS = 310L
 private const val ORDER_WATCH_MS = 22000L
@@ -47,6 +51,59 @@ private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
 private const val KEEP_ALIVE_NOTIF_ID = 1001
 
 class ModeMagerAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        private var instance: WeakReference<ModeMagerAccessibilityService>? = null
+
+        fun launchSplitScreenInDriveMaps(context: Context): Boolean {
+            val appCtx = context.applicationContext
+            val inDriveIntent = appCtx.packageManager.getLaunchIntentForPackage(INDRIVE_PACKAGE)
+                ?: return false
+            inDriveIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            appCtx.startActivity(inDriveIntent)
+
+            val service = instance?.get()
+            if (service == null) {
+                Toast.makeText(
+                    appCtx,
+                    "Aksesibilitas belum aktif, membuka mode normal",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return true
+            }
+
+            service.handler.postDelayed({
+                try {
+                    val splitOk = service.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+                    if (!splitOk) {
+                        Toast.makeText(
+                            appCtx,
+                            "Perangkat tidak mendukung splitscreen otomatis, gunakan Mode Normal",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@postDelayed
+                    }
+                    service.handler.postDelayed({
+                        try {
+                            val mapsIntent = appCtx.packageManager.getLaunchIntentForPackage(MAPS_PACKAGE)
+                            if (mapsIntent != null) {
+                                mapsIntent.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                                )
+                                appCtx.startActivity(mapsIntent)
+                            } else {
+                                Toast.makeText(appCtx, "Google Maps belum terpasang", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }, 550L)
+                } catch (_: Exception) {
+                }
+            }, 500L)
+            return true
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
@@ -165,6 +222,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = WeakReference(this)
         AppRepository.init(applicationContext)
         AuthManager.init(applicationContext)
         AppRepository.updateServiceConnected(true)
@@ -206,6 +264,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        instance = null
         AppRepository.updateServiceConnected(false)
         return super.onUnbind(intent)
     }
@@ -239,6 +298,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        instance = null
         handler.removeCallbacksAndMessages(null)
         AppRepository.updateServiceConnected(false)
         try {

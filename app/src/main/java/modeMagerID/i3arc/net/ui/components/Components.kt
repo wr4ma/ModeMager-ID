@@ -511,6 +511,100 @@ fun ToggleDropdownRow(
 }
 
 @Composable
+fun DropdownRow(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelectOption: (Int) -> Unit,
+    info: String? = null
+) {
+    val c = ModeTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.getOrElse(selectedIndex) { options.firstOrNull() ?: "" }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = c.textPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!info.isNullOrBlank()) {
+                Spacer(Modifier.width(5.dp))
+                InfoBadge(title = title, message = info)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(TermControlShape)
+                    .background(c.surface2)
+                    .border(
+                        1.dp,
+                        if (selectedIndex > 0) c.cyan.copy(alpha = 0.45f) else c.border,
+                        TermControlShape
+                    )
+                    .clickable { expanded = true }
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = selectedLabel,
+                    color = if (selectedIndex > 0) c.cyan else c.textPrimary,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Pilih mode",
+                    tint = if (selectedIndex > 0) c.cyan else c.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(c.surface)
+            ) {
+                options.forEachIndexed { idx, label ->
+                    val isSelected = idx == selectedIndex
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                color = if (isSelected) c.cyan else c.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectOption(idx)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SegmentedControl(
     options: List<String>,
     selected: Int,

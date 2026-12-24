@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 43,
+            title = "Opsi Splitscreen inDrive + Maps",
+            changes = listOf(
+                "Menambahkan dropdown Buka inDrive (Mode Normal / Splitscreen) di Pengaturan untuk otomatis membuka inDrive & Google Maps secara berdampingan."
+            )
+        ),
+        ChangelogEntry(
             version = 42,
             title = "Anti-Deteksi Split Screen & Riwayat APK",
             changes = listOf(
