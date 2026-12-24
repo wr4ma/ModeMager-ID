@@ -28,5 +28,6 @@ data class AppSettings(
     val homeModeActive: Boolean = false,
     val floatingPanel: Boolean = true,
     val splitScreenMaps: Boolean = false,
+    val autoMotorNav: Boolean = false,
     val debugMode: Boolean = false
 )

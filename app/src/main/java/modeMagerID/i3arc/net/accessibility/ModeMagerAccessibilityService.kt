@@ -181,6 +181,21 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var lastSkipActionAt = 0L
     private var skipBurstGapMs = 0L
 
+    private var lastInDriveEventAt = 0L
+    private var lastMapsMotorDoneAt = 0L
+    private var lastMapsExitAt = 0L
+    private var lastMapsMotorTabAt = 0L
+    private var lastMapsStartAt = 0L
+    private var mapsPending = false
+
+    private val mapsTask = Runnable {
+        mapsPending = false
+        try {
+            processMapsScreen()
+        } catch (_: Exception) {
+        }
+    }
+
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
     private val recorded = HashMap<String, Long>()
@@ -319,7 +334,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.packageName?.toString() != INDRIVE_PACKAGE) return
+        val pkg = event.packageName?.toString()
+        if (pkg == MAPS_PACKAGE) {
+            if (!AuthManager.isAuthorized || !AppRepository.settings.autoMotorNav) return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastInDriveEventAt > 12_000L) return
+            if (now - lastMapsMotorDoneAt < 18_000L) return
+            if (!mapsPending) {
+                mapsPending = true
+                handler.postDelayed(mapsTask, 180L)
+            }
+            return
+        }
+        if (pkg != INDRIVE_PACKAGE) return
+        lastInDriveEventAt = SystemClock.elapsedRealtime()
         if (!AuthManager.isAuthorized) {
             cancelAutoRefresh()
             return
@@ -340,6 +368,131 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (!pending) {
             pending = true
             handler.postDelayed(task, EVENT_DELAY_MS)
+        }
+    }
+
+    private fun findMapsWindows(): List<WindowEntry> {
+        val dm = resources.displayMetrics
+        val fullScreen = Rect(0, 0, dm.widthPixels, dm.heightPixels)
+        val winList = try {
+            windows.filter { it.root?.packageName?.toString() == MAPS_PACKAGE }
+                .sortedWith(
+                    compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isActive }
+                        .thenByDescending { it.isFocused }
+                        .thenByDescending { it.layer }
+                )
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val out = ArrayList<WindowEntry>()
+        for (w in winList) {
+            val r = w.root ?: continue
+            val wb = Rect()
+            w.getBoundsInScreen(wb)
+            if (wb.width() <= 0 || wb.height() <= 0) r.getBoundsInScreen(wb)
+            val safeBounds = if (wb.width() > 0 && wb.height() > 0) wb else fullScreen
+            out.add(WindowEntry(r, safeBounds))
+        }
+        return out
+    }
+
+    private fun processMapsScreen() {
+        val s = AppRepository.settings
+        if (!AuthManager.isAuthorized || !s.autoMotorNav) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastInDriveEventAt > 12_000L) return
+        if (now - lastMapsMotorDoneAt < 18_000L) return
+
+        val mapWindows = findMapsWindows()
+        if (mapWindows.isEmpty()) return
+
+        val dm = resources.displayMetrics
+        val items = ArrayList<NodeItem>()
+        for (entry in mapWindows) {
+            NodeReader.collect(entry.root, items, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
+        }
+        if (items.isEmpty()) return
+        val winBounds = mapWindows[0].bounds
+
+        val motorItem = items.firstOrNull { item ->
+            val low = item.text.trim().lowercase()
+            (low.contains("sepeda motor") ||
+                low.contains("motorcycle") ||
+                low.contains("two-wheeler") ||
+                low.contains("two wheeler") ||
+                (low.contains("motor") && !low.contains("mobil"))) &&
+                !low.contains("tutup") &&
+                !low.contains("keluar")
+        }
+
+        val startBtn = items.firstOrNull { item ->
+            val low = item.text.trim().lowercase()
+            low == "mulai" ||
+                low == "start" ||
+                low.startsWith("mulai navigasi") ||
+                low.startsWith("start navigation")
+        }
+
+        if (motorItem != null) {
+            val targetNode = findClickableAncestor(motorItem.node) ?: motorItem.node
+            val low = motorItem.text.trim().lowercase()
+            val alreadySelected = targetNode.isSelected ||
+                motorItem.node.isSelected ||
+                low.contains("dipilih") ||
+                low.contains("selected")
+
+            if (!alreadySelected && now - lastMapsMotorTabAt >= 1400L) {
+                lastMapsMotorTabAt = now
+                performTap(targetNode, motorItem.bounds, winBounds, motorItem.isVisible, humanize = s.humanizeInput)
+                if (!mapsPending) {
+                    mapsPending = true
+                    handler.postDelayed(mapsTask, 450L)
+                }
+                return
+            }
+
+            if (alreadySelected || (now - lastMapsMotorTabAt in 350L..3200L)) {
+                if (startBtn != null && now - lastMapsStartAt >= 2500L) {
+                    lastMapsStartAt = now
+                    lastMapsMotorDoneAt = now
+                    val startTarget = findClickableAncestor(startBtn.node) ?: startBtn.node
+                    performTap(startTarget, startBtn.bounds, winBounds, startBtn.isVisible, humanize = s.humanizeInput)
+                    return
+                }
+            }
+            return
+        }
+
+        val inActiveNavigation = startBtn == null && items.any { item ->
+            val low = item.text.trim().lowercase()
+            item.viewId.contains("nav_", ignoreCase = true) ||
+                item.viewId.contains("navigation", ignoreCase = true) ||
+                low.contains("keluar") ||
+                low.contains("tutup navigasi") ||
+                low.contains("exit navigation") ||
+                low.contains("close navigation")
+        }
+
+        if (inActiveNavigation && now - lastMapsExitAt >= 2500L) {
+            val exitBtn = items.firstOrNull { item ->
+                val low = item.text.trim().lowercase()
+                low == "keluar" ||
+                    low == "exit" ||
+                    low.contains("tutup navigasi") ||
+                    low.contains("exit navigation") ||
+                    low.contains("close navigation") ||
+                    item.viewId.contains("dismiss_nav", ignoreCase = true) ||
+                    item.viewId.contains("exit_navigation", ignoreCase = true)
+            }
+            if (exitBtn != null) {
+                lastMapsExitAt = now
+                val exitTarget = findClickableAncestor(exitBtn.node) ?: exitBtn.node
+                performTap(exitTarget, exitBtn.bounds, winBounds, exitBtn.isVisible, humanize = s.humanizeInput)
+                if (!mapsPending) {
+                    mapsPending = true
+                    handler.postDelayed(mapsTask, 500L)
+                }
+            }
         }
     }
 

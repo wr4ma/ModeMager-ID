@@ -48,6 +48,7 @@ object SettingsStore {
             homeModeActive = p.getBoolean("homeModeActive", d.homeModeActive),
             floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
             splitScreenMaps = p.getBoolean("splitScreenMaps", d.splitScreenMaps),
+            autoMotorNav = p.getBoolean("autoMotorNav", d.autoMotorNav),
             debugMode = p.getBoolean("debugMode", d.debugMode)
         )
     }
@@ -89,6 +90,7 @@ object SettingsStore {
             .putBoolean("homeModeActive", s.homeModeActive)
             .putBoolean("floatingPanel", s.floatingPanel)
             .putBoolean("splitScreenMaps", s.splitScreenMaps)
+            .putBoolean("autoMotorNav", s.autoMotorNav)
             .putBoolean("debugMode", s.debugMode)
             .apply()
     }

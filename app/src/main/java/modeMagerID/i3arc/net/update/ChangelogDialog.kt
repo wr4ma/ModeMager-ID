@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 46,
+            title = "Auto Navigasi Motor (Google Maps)",
+            changes = listOf(
+                "Menambahkan toggle Auto navigasi motor di Pengaturan untuk otomatis mengalihkan Google Maps dari mode Mobil ke Sepeda Motor saat membuka navigasi dari inDrive."
+            )
+        ),
+        ChangelogEntry(
             version = 45,
             title = "Aturan Harga Tawaran Tertinggi",
             changes = listOf(

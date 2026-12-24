@@ -156,6 +156,13 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     vm.updateSettings { st -> st.copy(splitScreenMaps = (idx == 1)) }
                 }
             )
+            LineDivider()
+            ToggleRow(
+                title = "Auto navigasi motor",
+                info = "Otomatis mengalihkan navigasi Google Maps dari mode Mobil ke Sepeda Motor setiap kali membuka navigasi dari inDrive.",
+                checked = s.autoMotorNav,
+                onChange = { on -> vm.updateSettings { st -> st.copy(autoMotorNav = on) } }
+            )
         }
 
         AppCard(padding = 12.dp) {
