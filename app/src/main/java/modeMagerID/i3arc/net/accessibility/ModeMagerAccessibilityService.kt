@@ -250,12 +250,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             val roots = winEntries.map { it.root }
             val primaryWinBounds = winEntries[0].bounds
             val cards = collectOrderCards(roots, allItems)
-            val isListScreen = cards.isNotEmpty() || isOrderListScreen(roots, allItems)
 
-            if (isListScreen) {
+            if (isTransportRequestScreen(allItems, cards)) {
                 performPullToRefresh(primaryWinBounds, humanize = s.humanizeInput)
                 lastRefreshAt = SystemClock.elapsedRealtime()
                 scheduleAutoRefresh()
+            } else {
+                cancelAutoRefresh()
             }
         }
     }
@@ -560,35 +561,97 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun hasActiveAcceptedOrder(items: List<NodeItem>): Boolean {
+        for (item in items) {
+            val vid = item.viewId.lowercase()
+            if (vid.contains("arrived") ||
+                vid.contains("start_ride") ||
+                vid.contains("finish_ride") ||
+                vid.contains("complete_order") ||
+                vid.contains("active_order") ||
+                vid.contains("ride_in_progress") ||
+                vid.contains("navigator_btn") ||
+                vid.contains("navigation_btn")
+            ) {
+                return true
+            }
+            val low = item.text.trim().lowercase()
+            if (low.isEmpty() || low.length > 80) continue
+            if (low.contains("saya sudah sampai") ||
+                low.contains("saya telah tiba") ||
+                low.contains("sudah sampai") ||
+                low.contains("mulai perjalanan") ||
+                low.contains("akhiri perjalanan") ||
+                low.contains("selesaikan pesanan") ||
+                low.contains("selesaikan perjalanan") ||
+                low.contains("batalkan pesanan") ||
+                low.contains("batalkan perjalanan") ||
+                low.contains("batalkan order") ||
+                low.contains("hubungi penumpang") ||
+                low.contains("telepon penumpang") ||
+                low.contains("chat penumpang") ||
+                low.contains("menuju lokasi jemput") ||
+                low.contains("menuju titik jemput") ||
+                low.contains("menuju tujuan") ||
+                low.contains("dalam perjalanan") ||
+                low.contains("i'm here") ||
+                low.contains("i have arrived") ||
+                low.contains("start ride") ||
+                low.contains("finish ride") ||
+                low.contains("complete ride") ||
+                low.contains("complete order") ||
+                low.contains("cancel ride") ||
+                low.contains("cancel order") ||
+                low.contains("call passenger")
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isTransportRequestScreen(items: List<NodeItem>, cards: List<OrderCard>): Boolean {
+        if (cards.isEmpty()) return false
+        if (hasActiveAcceptedOrder(items)) return false
+
+        for (item in items) {
+            val vid = item.viewId.lowercase()
+            if (vid.contains("item_order_container") ||
+                vid.contains("order_list") ||
+                vid.contains("orders_recycler")
+            ) {
+                return true
+            }
+            val low = item.text.trim().lowercase()
+            if (low.contains("permintaan transportasi") ||
+                low.contains("permintaan order") ||
+                low.contains("daftar permintaan") ||
+                low.contains("ride requests") ||
+                low.contains("transport requests")
+            ) {
+                return true
+            }
+        }
+
+        return cards.any { card ->
+            card.items.any { OrderParser.isExplicitPickupDistance(it.text) } &&
+                card.items.any { OrderParser.isPriceText(it.text) }
+        }
+    }
+
     private fun isOrderListScreen(roots: List<AccessibilityNodeInfo>, items: List<NodeItem>): Boolean {
+        if (hasActiveAcceptedOrder(items)) return false
         val joined = items.joinToString(" ") { it.text }.lowercase()
-        val hasListMarker = joined.contains("permintaan order") ||
-            joined.contains("daftar order") ||
-            joined.contains("mencari order") ||
-            joined.contains("online") ||
+        return joined.contains("permintaan transportasi") ||
+            joined.contains("permintaan order") ||
+            joined.contains("daftar permintaan") ||
+            joined.contains("ride requests") ||
+            joined.contains("transport requests") ||
             items.any {
                 it.viewId.contains("order_list", ignoreCase = true) ||
                     it.viewId.contains("orders_recycler", ignoreCase = true) ||
-                    it.viewId.contains("swipe_refresh", ignoreCase = true) ||
                     it.viewId.contains("item_order", ignoreCase = true)
             }
-        if (hasListMarker) return true
-
-        var hasScrollableList = false
-        fun walk(n: AccessibilityNodeInfo, depth: Int) {
-            if (hasScrollableList || depth > 25) return
-            val cls = n.className?.toString() ?: ""
-            if (n.isScrollable && (cls.contains("RecyclerView") || cls.contains("SwipeRefreshLayout"))) {
-                hasScrollableList = true
-                return
-            }
-            for (i in 0 until n.childCount) {
-                val c = n.getChild(i) ?: continue
-                walk(c, depth + 1)
-            }
-        }
-        for (r in roots) walk(r, 0)
-        return hasScrollableList
     }
 
     private fun performPullToRefresh(winBounds: Rect, humanize: Boolean): Boolean {
@@ -718,7 +781,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 needsRetry = listResult.second
                 if (handledAny) hasOrderContent = true
 
-                if (s.autoRefreshOrder && (handledAny || isOrderListScreen(roots, allItems))) {
+                if (s.autoRefreshOrder && handledAny) {
                     scheduleAutoRefresh()
                 } else {
                     cancelAutoRefresh()
@@ -1271,7 +1334,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         debugTrace: StringBuilder?
     ): Pair<Boolean, Boolean> {
         val cards = collectOrderCards(roots, all)
-        if (cards.isEmpty()) return Pair(false, false)
+        if (cards.isEmpty() || !isTransportRequestScreen(all, cards)) return Pair(false, false)
 
         val winH = winBounds.height().coerceAtLeast(300)
         val safeListTop = winBounds.top + (winH * 0.085f).toInt()
