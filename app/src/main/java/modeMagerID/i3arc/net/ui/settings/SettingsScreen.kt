@@ -146,23 +146,6 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     if (on) FloatingPanel.show(context) else FloatingPanel.hide(context)
                 }
             )
-            LineDivider()
-            DropdownRow(
-                title = "Buka inDrive",
-                info = "Mode Normal: membuka inDrive saja.\nSplitscreen: otomatis membuka inDrive & Google Maps dalam mode layar terbagi (membutuhkan Aksesibilitas aktif; pada sebagian HP Android 13/14+ mungkin tidak didukung sistem).",
-                options = listOf("Mode Normal", "Splitscreen"),
-                selectedIndex = if (s.splitScreenMaps) 1 else 0,
-                onSelectOption = { idx ->
-                    vm.updateSettings { st -> st.copy(splitScreenMaps = (idx == 1)) }
-                }
-            )
-            LineDivider()
-            ToggleRow(
-                title = "Auto navigasi motor",
-                info = "Otomatis mengalihkan navigasi Google Maps dari mode Mobil ke Sepeda Motor setiap kali membuka navigasi dari inDrive.",
-                checked = s.autoMotorNav,
-                onChange = { on -> vm.updateSettings { st -> st.copy(autoMotorNav = on) } }
-            )
         }
 
         AppCard(padding = 12.dp) {

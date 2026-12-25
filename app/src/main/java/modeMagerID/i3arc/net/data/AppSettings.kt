@@ -27,7 +27,5 @@ data class AppSettings(
     val homeZone: MapZone = MapZone(radiusM = 2500),
     val homeModeActive: Boolean = false,
     val floatingPanel: Boolean = true,
-    val splitScreenMaps: Boolean = false,
-    val autoMotorNav: Boolean = false,
     val debugMode: Boolean = false
 )

@@ -742,13 +742,6 @@ private fun StatusChip(label: String, ok: Boolean, onClick: () -> Unit, modifier
 }
 
 private fun openInDrive(context: android.content.Context) {
-    if (AppRepository.settings.splitScreenMaps) {
-        val launched = ModeMagerAccessibilityService.launchSplitScreenInDriveMaps(context)
-        if (!launched) {
-            Toast.makeText(context, "Aplikasi inDrive belum terpasang", Toast.LENGTH_SHORT).show()
-        }
-        return
-    }
     val intent = context.packageManager.getLaunchIntentForPackage("sinet.startup.inDriver")
     if (intent != null) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

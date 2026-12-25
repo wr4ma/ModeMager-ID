@@ -5,7 +5,6 @@ import android.accessibilityservice.GestureDescription
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Path
@@ -16,9 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,7 +34,6 @@ import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
 private const val INDRIVE_PACKAGE = "sinet.startup.inDriver"
-private const val MAPS_PACKAGE = "com.google.android.apps.maps"
 private const val EVENT_DELAY_MS = 100L
 private const val ORDER_RETRY_MS = 310L
 private const val ORDER_WATCH_MS = 22000L
@@ -52,107 +48,6 @@ private const val KEEP_ALIVE_NOTIF_ID = 1001
 
 class ModeMagerAccessibilityService : AccessibilityService() {
 
-    companion object {
-        @Volatile
-        private var instance: WeakReference<ModeMagerAccessibilityService>? = null
-
-        fun launchSplitScreenInDriveMaps(context: Context): Boolean {
-            val appCtx = context.applicationContext
-            val inDriveIntent = appCtx.packageManager.getLaunchIntentForPackage(INDRIVE_PACKAGE)
-                ?: return false
-            inDriveIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            appCtx.startActivity(inDriveIntent)
-
-            val service = instance?.get()
-            if (service == null) {
-                Toast.makeText(
-                    appCtx,
-                    "Aksesibilitas belum aktif, membuka mode normal",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return true
-            }
-
-            service.startSplitScreenSequence(appCtx)
-            return true
-        }
-    }
-
-    private fun isInDriveInSplitHalf(): Boolean {
-        val dm = resources.displayMetrics
-        val wins = findInDriveWindows()
-        if (wins.isEmpty()) return false
-        return wins[0].bounds.height() < (dm.heightPixels * 0.72f).toInt()
-    }
-
-    private fun launchMapsAdjacent(appCtx: Context) {
-        try {
-            val mapsIntent = appCtx.packageManager.getLaunchIntentForPackage(MAPS_PACKAGE)
-            if (mapsIntent != null) {
-                mapsIntent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
-                )
-                appCtx.startActivity(mapsIntent)
-            } else {
-                Toast.makeText(appCtx, "Google Maps belum terpasang", Toast.LENGTH_SHORT).show()
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun startSplitScreenSequence(appCtx: Context) {
-        val startAt = SystemClock.elapsedRealtime()
-
-        fun waitForSplitAndOpenMaps(splitStartAt: Long) {
-            if (isInDriveInSplitHalf()) {
-                handler.postDelayed({ launchMapsAdjacent(appCtx) }, 260L)
-                return
-            }
-            if (SystemClock.elapsedRealtime() - splitStartAt >= 2400L) {
-                launchMapsAdjacent(appCtx)
-                return
-            }
-            handler.postDelayed({ waitForSplitAndOpenMaps(splitStartAt) }, 110L)
-        }
-
-        fun waitForInDriveWindow() {
-            val wins = findInDriveWindows()
-            if (wins.isNotEmpty()) {
-                handler.postDelayed({
-                    try {
-                        if (isInDriveInSplitHalf()) {
-                            launchMapsAdjacent(appCtx)
-                            return@postDelayed
-                        }
-                        val splitOk = performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
-                        if (!splitOk) {
-                            Toast.makeText(
-                                appCtx,
-                                "Perangkat tidak mendukung splitscreen otomatis, gunakan Mode Normal",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            return@postDelayed
-                        }
-                        waitForSplitAndOpenMaps(SystemClock.elapsedRealtime())
-                    } catch (_: Exception) {
-                    }
-                }, 240L)
-                return
-            }
-            if (SystemClock.elapsedRealtime() - startAt >= 3200L) {
-                Toast.makeText(
-                    appCtx,
-                    "inDrive belum siap untuk splitscreen, coba lagi",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return
-            }
-            handler.postDelayed({ waitForInDriveWindow() }, 120L)
-        }
-
-        handler.postDelayed({ waitForInDriveWindow() }, 280L)
-    }
-
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
     private var lastDumpAt = 0L
@@ -165,7 +60,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private var lastClickedListOrder: ScreenOrder? = null
     private var lastClickedListAt = 0L
-
     private var lastPassedListOrder: ScreenOrder? = null
     private var lastPassedListAt = 0L
 
@@ -180,21 +74,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private var lastSkipActionAt = 0L
     private var skipBurstGapMs = 0L
-
-    private var lastInDriveEventAt = 0L
-    private var lastMapsMotorDoneAt = 0L
-    private var lastMapsExitAt = 0L
-    private var lastMapsMotorTabAt = 0L
-    private var lastMapsStartAt = 0L
-    private var mapsPending = false
-
-    private val mapsTask = Runnable {
-        mapsPending = false
-        try {
-            processMapsScreen()
-        } catch (_: Exception) {
-        }
-    }
 
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
@@ -286,7 +165,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        instance = WeakReference(this)
         AppRepository.init(applicationContext)
         AuthManager.init(applicationContext)
         AppRepository.updateServiceConnected(true)
@@ -328,27 +206,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        instance = null
         AppRepository.updateServiceConnected(false)
         return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val pkg = event.packageName?.toString()
-        if (pkg == MAPS_PACKAGE) {
-            if (!AuthManager.isAuthorized || !AppRepository.settings.autoMotorNav) return
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastInDriveEventAt > 12_000L) return
-            if (now - lastMapsMotorDoneAt < 18_000L) return
-            if (!mapsPending) {
-                mapsPending = true
-                handler.postDelayed(mapsTask, 180L)
-            }
-            return
-        }
-        if (pkg != INDRIVE_PACKAGE) return
-        lastInDriveEventAt = SystemClock.elapsedRealtime()
+        if (event.packageName?.toString() != INDRIVE_PACKAGE) return
         if (!AuthManager.isAuthorized) {
             cancelAutoRefresh()
             return
@@ -372,135 +236,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findMapsWindows(): List<WindowEntry> {
-        val dm = resources.displayMetrics
-        val fullScreen = Rect(0, 0, dm.widthPixels, dm.heightPixels)
-        val winList = try {
-            windows.filter { it.root?.packageName?.toString() == MAPS_PACKAGE }
-                .sortedWith(
-                    compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isActive }
-                        .thenByDescending { it.isFocused }
-                        .thenByDescending { it.layer }
-                )
-        } catch (_: Exception) {
-            emptyList()
-        }
-        val out = ArrayList<WindowEntry>()
-        for (w in winList) {
-            val r = w.root ?: continue
-            val wb = Rect()
-            w.getBoundsInScreen(wb)
-            if (wb.width() <= 0 || wb.height() <= 0) r.getBoundsInScreen(wb)
-            val safeBounds = if (wb.width() > 0 && wb.height() > 0) wb else fullScreen
-            out.add(WindowEntry(r, safeBounds))
-        }
-        return out
-    }
-
-    private fun processMapsScreen() {
-        val s = AppRepository.settings
-        if (!AuthManager.isAuthorized || !s.autoMotorNav) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastInDriveEventAt > 12_000L) return
-        if (now - lastMapsMotorDoneAt < 18_000L) return
-
-        val mapWindows = findMapsWindows()
-        if (mapWindows.isEmpty()) return
-
-        val dm = resources.displayMetrics
-        val items = ArrayList<NodeItem>()
-        for (entry in mapWindows) {
-            NodeReader.collect(entry.root, items, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
-        }
-        if (items.isEmpty()) return
-        val winBounds = mapWindows[0].bounds
-
-        val motorItem = items.firstOrNull { item ->
-            val low = item.text.trim().lowercase()
-            (low.contains("sepeda motor") ||
-                low.contains("motorcycle") ||
-                low.contains("two-wheeler") ||
-                low.contains("two wheeler") ||
-                (low.contains("motor") && !low.contains("mobil"))) &&
-                !low.contains("tutup") &&
-                !low.contains("keluar")
-        }
-
-        val startBtn = items.firstOrNull { item ->
-            val low = item.text.trim().lowercase()
-            low == "mulai" ||
-                low == "start" ||
-                low.startsWith("mulai navigasi") ||
-                low.startsWith("start navigation")
-        }
-
-        if (motorItem != null) {
-            val targetNode = findClickableAncestor(motorItem.node) ?: motorItem.node
-            val low = motorItem.text.trim().lowercase()
-            val alreadySelected = targetNode.isSelected ||
-                motorItem.node.isSelected ||
-                low.contains("dipilih") ||
-                low.contains("selected")
-
-            if (!alreadySelected && now - lastMapsMotorTabAt >= 1400L) {
-                lastMapsMotorTabAt = now
-                performTap(targetNode, motorItem.bounds, winBounds, motorItem.isVisible, humanize = s.humanizeInput)
-                if (!mapsPending) {
-                    mapsPending = true
-                    handler.postDelayed(mapsTask, 450L)
-                }
-                return
-            }
-
-            if (alreadySelected || (now - lastMapsMotorTabAt in 350L..3200L)) {
-                if (startBtn != null && now - lastMapsStartAt >= 2500L) {
-                    lastMapsStartAt = now
-                    lastMapsMotorDoneAt = now
-                    val startTarget = findClickableAncestor(startBtn.node) ?: startBtn.node
-                    performTap(startTarget, startBtn.bounds, winBounds, startBtn.isVisible, humanize = s.humanizeInput)
-                    return
-                }
-            }
-            return
-        }
-
-        val inActiveNavigation = startBtn == null && items.any { item ->
-            val low = item.text.trim().lowercase()
-            item.viewId.contains("nav_", ignoreCase = true) ||
-                item.viewId.contains("navigation", ignoreCase = true) ||
-                low.contains("keluar") ||
-                low.contains("tutup navigasi") ||
-                low.contains("exit navigation") ||
-                low.contains("close navigation")
-        }
-
-        if (inActiveNavigation && now - lastMapsExitAt >= 2500L) {
-            val exitBtn = items.firstOrNull { item ->
-                val low = item.text.trim().lowercase()
-                low == "keluar" ||
-                    low == "exit" ||
-                    low.contains("tutup navigasi") ||
-                    low.contains("exit navigation") ||
-                    low.contains("close navigation") ||
-                    item.viewId.contains("dismiss_nav", ignoreCase = true) ||
-                    item.viewId.contains("exit_navigation", ignoreCase = true)
-            }
-            if (exitBtn != null) {
-                lastMapsExitAt = now
-                val exitTarget = findClickableAncestor(exitBtn.node) ?: exitBtn.node
-                performTap(exitTarget, exitBtn.bounds, winBounds, exitBtn.isVisible, humanize = s.humanizeInput)
-                if (!mapsPending) {
-                    mapsPending = true
-                    handler.postDelayed(mapsTask, 500L)
-                }
-            }
-        }
-    }
-
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        instance = null
         handler.removeCallbacksAndMessages(null)
         AppRepository.updateServiceConnected(false)
         try {
