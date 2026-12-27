@@ -11,6 +11,7 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -18,6 +19,8 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Locale
 import kotlin.math.abs
 import modeMagerID.i3arc.net.auth.AuthManager
@@ -67,10 +70,12 @@ class FloatingPanelService : Service() {
     private var panel: LinearLayout? = null
     private var panelBg: GradientDrawable? = null
     private var statusText: TextView? = null
+    private var pingText: TextView? = null
     private var featuresText: TextView? = null
     private var batteryText: TextView? = null
     private var collapseBtn: TextView? = null
     private var lastBattery = ""
+    private var lastPingLabel = ""
     private var homeButton: TextView? = null
     private var homeBg: GradientDrawable? = null
     private var toggleButton: TextView? = null
@@ -79,6 +84,13 @@ class FloatingPanelService : Service() {
     private var collapsed = false
     private var lastFeatures = ""
     private var lastStatus = ""
+
+    @Volatile
+    private var pingMs: Int? = null
+
+    @Volatile
+    private var pingRunning = false
+    private var pingThread: Thread? = null
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -91,6 +103,50 @@ class FloatingPanelService : Service() {
         }
     }
 
+    private fun startPingLoop() {
+        if (pingRunning) return
+        pingRunning = true
+        pingThread = Thread {
+            while (pingRunning) {
+                val measured = measureTcpPingMs("1.1.1.1", 443)
+                    ?: measureTcpPingMs("8.8.8.8", 53)
+                pingMs = measured
+                handler.post {
+                    if (panel != null) updatePanel()
+                }
+                try {
+                    Thread.sleep(3500L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopPingLoop() {
+        pingRunning = false
+        try {
+            pingThread?.interrupt()
+        } catch (_: Exception) {
+        }
+        pingThread = null
+    }
+
+    private fun measureTcpPingMs(host: String, port: Int): Int? {
+        return try {
+            Socket().use { socket ->
+                val start = SystemClock.elapsedRealtime()
+                socket.connect(InetSocketAddress(host, port), 1500)
+                (SystemClock.elapsedRealtime() - start).toInt().coerceAtLeast(1)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -100,6 +156,7 @@ class FloatingPanelService : Service() {
             return START_NOT_STICKY
         }
         if (panel == null) createPanel()
+        startPingLoop()
         return START_NOT_STICKY
     }
 
@@ -113,6 +170,7 @@ class FloatingPanelService : Service() {
     }
 
     private fun closeFloatingPanel() {
+        stopPingLoop()
         handler.removeCallbacks(refresh)
         try {
             panel?.let { windowManager?.removeViewImmediate(it) }
@@ -219,13 +277,33 @@ class FloatingPanelService : Service() {
 
         root.addView(header)
 
+        val statusRow = LinearLayout(this)
+        statusRow.orientation = LinearLayout.HORIZONTAL
+        statusRow.gravity = Gravity.CENTER_VERTICAL
+        statusRow.setPadding(dp(2), dp(5), dp(2), dp(2))
+
         val status = TextView(this)
         status.textSize = 10f
         status.typeface = Typeface.MONOSPACE
         status.setTypeface(status.typeface, Typeface.BOLD)
-        status.setPadding(dp(2), dp(5), dp(2), dp(2))
-        root.addView(status)
+        statusRow.addView(status, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         statusText = status
+
+        val ping = TextView(this)
+        ping.text = "--ms"
+        ping.textSize = 9.5f
+        ping.typeface = Typeface.MONOSPACE
+        ping.setTypeface(ping.typeface, Typeface.BOLD)
+        ping.setTextColor(colorMuted)
+        val pingLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        pingLp.leftMargin = dp(6)
+        statusRow.addView(ping, pingLp)
+        pingText = ping
+
+        root.addView(statusRow)
 
         val features = TextView(this)
         features.textSize = 9.5f
@@ -434,6 +512,20 @@ class FloatingPanelService : Service() {
             )
             panelBg?.setStroke(dp(1), if (on && connected && cooldownSec == 0) colorBorderActive else colorBorder)
         }
+        val currentPing = pingMs
+        val pingLabel = if (currentPing != null) "${currentPing}ms" else "OFFLINE"
+        if (force || pingLabel != lastPingLabel) {
+            lastPingLabel = pingLabel
+            pingText?.text = pingLabel
+            pingText?.setTextColor(
+                when {
+                    currentPing == null -> colorError
+                    currentPing < 80 -> colorSuccess
+                    currentPing <= 180 -> colorWarn
+                    else -> colorError
+                }
+            )
+        }
         if (force || featuresStr != lastFeatures) {
             lastFeatures = featuresStr
             featuresText?.text = featuresStr
@@ -475,6 +567,7 @@ class FloatingPanelService : Service() {
     }
 
     override fun onDestroy() {
+        stopPingLoop()
         handler.removeCallbacks(refresh)
         try {
             panel?.let { windowManager?.removeViewImmediate(it) }

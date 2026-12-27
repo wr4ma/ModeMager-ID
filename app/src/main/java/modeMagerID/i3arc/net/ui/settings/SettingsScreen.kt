@@ -146,6 +146,13 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     if (on) FloatingPanel.show(context) else FloatingPanel.hide(context)
                 }
             )
+            LineDivider()
+            ToggleRow(
+                title = "Tampilkan visual klik",
+                info = "Menampilkan indikator lingkaran singkat di titik sentuhan otomatis pada layar (butuh izin Tampil di atas app).",
+                checked = s.showTapIndicator,
+                onChange = { on -> vm.updateSettings { st -> st.copy(showTapIndicator = on) } }
+            )
         }
 
         AppCard(padding = 12.dp) {

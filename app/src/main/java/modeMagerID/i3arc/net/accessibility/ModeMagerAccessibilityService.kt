@@ -30,6 +30,7 @@ import modeMagerID.i3arc.net.data.OrderType
 import modeMagerID.i3arc.net.filter.OrderFilterEngine
 import modeMagerID.i3arc.net.filter.ScreenOrder
 import modeMagerID.i3arc.net.service.FloatingPanel
+import modeMagerID.i3arc.net.service.TapIndicatorOverlay
 import modeMagerID.i3arc.net.ui.components.formatMeters
 import modeMagerID.i3arc.net.ui.components.formatRupiah
 
@@ -1415,7 +1416,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         if (clippedOrOffscreen) {
             val clicked = fallbackAccessibilityClick(node)
             autoScrollDetailSheet(node, winBounds, humanize)
-            if (clicked) return true
+            if (clicked) {
+                if (AppRepository.settings.showTapIndicator) {
+                    val indX = target.exactCenterX().coerceIn(winBounds.left.toFloat(), winBounds.right.toFloat())
+                    val indY = cyRaw.coerceIn(winBounds.top.toFloat(), winBounds.bottom.toFloat())
+                    TapIndicatorOverlay.show(applicationContext, indX, indY)
+                }
+                return true
+            }
         }
 
         val minX = (winBounds.left + 6).toFloat()
@@ -1458,9 +1466,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         if (dispatchGesture(gesture, null, null)) {
+            if (AppRepository.settings.showTapIndicator) {
+                TapIndicatorOverlay.show(applicationContext, tapX, tapY)
+            }
             return true
         }
-        return fallbackAccessibilityClick(node)
+        val fallbackOk = fallbackAccessibilityClick(node)
+        if (fallbackOk && AppRepository.settings.showTapIndicator) {
+            TapIndicatorOverlay.show(applicationContext, tapX, tapY)
+        }
+        return fallbackOk
     }
 
     private fun fallbackAccessibilityClick(node: AccessibilityNodeInfo): Boolean {
