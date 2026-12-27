@@ -39,6 +39,7 @@ data class UpdateUiState(
     val latestVersion: Int = 1,
     val isDownloading: Boolean = false,
     val downloadProgress: Float = 0f,
+    val isReinstall: Boolean = false,
     val errorMessage: String? = null,
     val pendingApkFile: File? = null
 )
@@ -52,6 +53,8 @@ object AppUpdateManager {
         "https://raw.githubusercontent.com/$GITHUB_USER/$GITHUB_REPO/$BRANCH/released/Ver.wr"
     private const val APK_URL =
         "https://raw.githubusercontent.com/$GITHUB_USER/$GITHUB_REPO/$BRANCH/released/ModeMager-ID.apk"
+    private const val ARCHIVE_APK_PREFIX =
+        "https://raw.githubusercontent.com/$GITHUB_USER/$GITHUB_REPO/$BRANCH/released/ModeMager-ID-v"
 
     private const val CHECK_INTERVAL_MS = 20_000L
     private const val UPDATE_CHANNEL_ID = "modemager_updates"
@@ -171,13 +174,29 @@ object AppUpdateManager {
     fun openDialog() {
         _state.value = _state.value.copy(
             showDialog = true,
+            isReinstall = false,
+            errorMessage = null
+        )
+    }
+
+    fun openReinstallDialog(context: Context) {
+        val localVer = getInstalledVersionCode(context.applicationContext)
+        _state.value = _state.value.copy(
+            showDialog = true,
+            isReinstall = true,
+            currentVersion = localVer,
+            downloadProgress = 0f,
             errorMessage = null
         )
     }
 
     fun dismissDialog() {
         if (!_state.value.isDownloading) {
-            _state.value = _state.value.copy(showDialog = false, errorMessage = null)
+            _state.value = _state.value.copy(
+                showDialog = false,
+                isReinstall = false,
+                errorMessage = null
+            )
         }
     }
 
@@ -185,19 +204,38 @@ object AppUpdateManager {
         if (_state.value.isDownloading) return
 
         val appContext = context.applicationContext
+        val reinstallMode = _state.value.isReinstall
+        val localVer = getInstalledVersionCode(appContext)
         _state.value = _state.value.copy(
             isDownloading = true,
             downloadProgress = 0f,
+            currentVersion = localVer,
             errorMessage = null
         )
 
         val resultFile = withContext(Dispatchers.IO) {
             try {
                 val updateDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
-                val targetApk = File(updateDir, "ModeMager-ID-update.apk")
+                val targetApk = File(updateDir, if (reinstallMode) "ModeMager-ID-reinstall.apk" else "ModeMager-ID-update.apk")
                 if (targetApk.exists()) targetApk.delete()
 
-                val connection = openConnectionWithRedirects("$APK_URL?t=${System.currentTimeMillis()}")
+                val downloadUrl = if (reinstallMode) {
+                    val remoteVer = fetchRemoteVersion()
+                    if (remoteVer != null && remoteVer > localVer) {
+                        "${ARCHIVE_APK_PREFIX}${localVer}.apk?t=${System.currentTimeMillis()}"
+                    } else {
+                        "$APK_URL?t=${System.currentTimeMillis()}"
+                    }
+                } else {
+                    "$APK_URL?t=${System.currentTimeMillis()}"
+                }
+
+                val connection = openConnectionWithRedirects(downloadUrl)
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    connection.disconnect()
+                    throw IllegalStateException("APK v$localVer tidak tersedia (HTTP $code)")
+                }
                 val totalBytes = connection.contentLengthLong
 
                 connection.inputStream.use { input ->

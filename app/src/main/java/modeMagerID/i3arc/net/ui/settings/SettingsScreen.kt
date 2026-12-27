@@ -356,6 +356,13 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = "Reinstall Versi Saat Ini (v${AppUpdateManager.getInstalledVersionCode(context)})",
+                enabled = !updateState.isDownloading,
+                onClick = { AppUpdateManager.openReinstallDialog(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         Text(

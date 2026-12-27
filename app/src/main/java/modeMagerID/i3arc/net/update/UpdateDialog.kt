@@ -32,18 +32,27 @@ fun AutoUpdateHandler() {
     val c = ModeTheme.colors
 
     if (uiState.showDialog) {
+        val isReinstall = uiState.isReinstall
         AlertDialog(
-            onDismissRequest = { /* Wajib update atau exit */ },
+            onDismissRequest = {
+                if (isReinstall && !uiState.isDownloading) {
+                    AppUpdateManager.dismissDialog()
+                }
+            },
             properties = DialogProperties(
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false
+                dismissOnBackPress = isReinstall && !uiState.isDownloading,
+                dismissOnClickOutside = isReinstall && !uiState.isDownloading
             ),
             containerColor = c.surface,
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
             title = {
                 Text(
-                    text = "Update Wajib (v${uiState.latestVersion})",
+                    text = if (isReinstall) {
+                        "Reinstall Aplikasi (v${uiState.currentVersion})"
+                    } else {
+                        "Update Wajib (v${uiState.latestVersion})"
+                    },
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary
                 )
@@ -51,7 +60,11 @@ fun AutoUpdateHandler() {
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Versi baru aplikasi tersedia (v${uiState.currentVersion} -> v${uiState.latestVersion}). Harap perbarui aplikasi untuk melanjutkan.",
+                        text = if (isReinstall) {
+                            "Unduh dan pasang ulang versi v${uiState.currentVersion} untuk memulihkan service aksesibilitas yang bermasalah."
+                        } else {
+                            "Versi baru aplikasi tersedia (v${uiState.currentVersion} -> v${uiState.latestVersion}). Harap perbarui aplikasi untuk melanjutkan."
+                        },
                         color = c.textSecondary,
                         fontSize = 13.sp
                     )
@@ -66,7 +79,11 @@ fun AutoUpdateHandler() {
                         Spacer(modifier = Modifier.height(6.dp))
                         val percent = (uiState.downloadProgress * 100).toInt()
                         Text(
-                            text = "Mengunduh pembaruan... $percent%",
+                            text = if (isReinstall) {
+                                "Mengunduh ulang APK... $percent%"
+                            } else {
+                                "Mengunduh pembaruan... $percent%"
+                            },
                             color = c.textSecondary,
                             fontSize = 12.sp
                         )
@@ -95,7 +112,11 @@ fun AutoUpdateHandler() {
                     }
                 ) {
                     Text(
-                        text = if (uiState.isDownloading) "Mengunduh..." else "Update",
+                        text = when {
+                            uiState.isDownloading -> "Mengunduh..."
+                            isReinstall -> "Reinstall"
+                            else -> "Update"
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -104,10 +125,18 @@ fun AutoUpdateHandler() {
                 if (!uiState.isDownloading) {
                     TextButton(
                         onClick = {
-                            (context as? Activity)?.finishAffinity()
+                            if (isReinstall) {
+                                AppUpdateManager.dismissDialog()
+                            } else {
+                                (context as? Activity)?.finishAffinity()
+                            }
                         }
                     ) {
-                        Text(text = "Exit", color = c.error, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (isReinstall) "Batal" else "Exit",
+                            color = if (isReinstall) c.textPrimary else c.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
