@@ -895,3 +895,25 @@ fun CompactDecimalField(
         }
     )
 }
+
+@Composable
+fun CompactIntField(
+    label: String,
+    value: Int,
+    onValue: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    NumberField(
+        label = label,
+        initial = value.toString(),
+        enabled = true,
+        decimal = false,
+        isError = false,
+        modifier = modifier.fillMaxWidth(),
+        onTextChange = { raw ->
+            val v = raw.toIntOrNull()
+            if (v != null) onValue(v.coerceAtLeast(0))
+            else if (raw.isEmpty()) onValue(0)
+        }
+    )
+}

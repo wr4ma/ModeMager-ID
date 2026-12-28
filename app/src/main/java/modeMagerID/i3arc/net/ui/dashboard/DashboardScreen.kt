@@ -52,6 +52,7 @@ import modeMagerID.i3arc.net.service.FloatingPanel
 import modeMagerID.i3arc.net.ui.components.AddressTemplatePickerDialog
 import modeMagerID.i3arc.net.ui.components.AppCard
 import modeMagerID.i3arc.net.ui.components.CompactDecimalField
+import modeMagerID.i3arc.net.ui.components.CompactIntField
 import modeMagerID.i3arc.net.ui.components.CompactMetersField
 import modeMagerID.i3arc.net.ui.components.CompactMoneyField
 import modeMagerID.i3arc.net.ui.components.LineDivider
@@ -323,13 +324,13 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
             LineDivider()
             ToggleRow(
-                title = "Terima order Kurir",
+                title = "Auto Terima Kurir",
                 checked = s.autoCourier,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoCourier = on) } }
             )
             LineDivider()
             ToggleRow(
-                title = "Auto skip order ditolak",
+                title = "Auto Skip Order",
                 info = "Menggeser/menyembunyikan order yang tidak memenuhi filter agar daftar order tetap bersih.",
                 checked = s.autoSkipOrder,
                 badge = if (s.autoSkipOrder) "SKIP" else null,
@@ -351,7 +352,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 title = "Anti-Deteksi (Humanize)",
                 info = "Menambahkan jeda reaksi manusiawi, variasi koordinat sentuhan acak, dan lengkungan geser alami.",
                 checked = s.humanizeInput,
-                badge = if (s.humanizeInput) "AMAN" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(humanizeInput = on) } }
             )
             LineDivider()
@@ -414,17 +414,30 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
 
             ToggleRow(
-                title = "Rating penumpang minimal",
+                title = "Rating & orderan penumpang",
                 checked = s.ratingFilter,
-                badge = if (s.ratingFilter) "★ ${String.format("%.2f", s.minRating)}" else null,
+                badge = if (s.ratingFilter) {
+                    if (s.minReviews > 0) "★ ${String.format("%.2f", s.minRating)} · ≥${s.minReviews}x"
+                    else "★ ${String.format("%.2f", s.minRating)}"
+                } else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(ratingFilter = on) } }
             )
             if (s.ratingFilter) {
-                Box(modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                ) {
                     CompactDecimalField(
                         label = "Rating min (0 - 5)",
                         value = s.minRating,
-                        onValue = { r -> vm.updateSettings { st -> st.copy(minRating = r) } }
+                        onValue = { r -> vm.updateSettings { st -> st.copy(minRating = r) } },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactIntField(
+                        label = "Min orderan",
+                        value = s.minReviews,
+                        onValue = { rev -> vm.updateSettings { st -> st.copy(minReviews = rev) } },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }

@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import kotlin.math.abs
+import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.util.canDrawOverlay
 
 object TapIndicatorOverlay {
@@ -29,7 +30,8 @@ object TapIndicatorOverlay {
             val density = overlayCtx.resources.displayMetrics.density
             val sizePx = (72f * density).toInt().coerceAtLeast(56)
             val half = sizePx / 2
-            val view = TapRippleView(overlayCtx, density)
+            val tapColor = AppRepository.settings.tapIndicatorColor
+            val view = TapRippleView(overlayCtx, density, tapColor)
             addOverlayView(
                 overlayCtx = overlayCtx,
                 isA11yService = isA11yService,
@@ -67,10 +69,12 @@ object TapIndicatorOverlay {
 
             val moveMs = gestureDurationMs.coerceIn(160L, 450L)
             val totalMs = moveMs + SWIPE_FADE_MS
+            val tapColor = AppRepository.settings.tapIndicatorColor
 
             val view = SwipeTrailView(
                 context = overlayCtx,
                 density = density,
+                primaryColor = tapColor,
                 lx1 = startX - left,
                 ly1 = startY - top,
                 lx2 = endX - left,
@@ -170,11 +174,11 @@ object TapIndicatorOverlay {
         }, delayMs)
     }
 
-    private class TapRippleView(context: Context, density: Float) : View(context) {
+    private class TapRippleView(context: Context, density: Float, primaryColor: Int) : View(context) {
         private var startUptimeMs = 0L
 
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x55FF2E63
+            color = (primaryColor and 0x00FFFFFF) or 0x55000000
             style = Paint.Style.FILL
         }
         private val ringOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -183,7 +187,7 @@ object TapIndicatorOverlay {
             strokeWidth = 4.6f * density
         }
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFF2E63.toInt()
+            color = primaryColor
             style = Paint.Style.STROKE
             strokeWidth = 3.0f * density
         }
@@ -192,7 +196,7 @@ object TapIndicatorOverlay {
             style = Paint.Style.FILL
         }
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFE600.toInt()
+            color = primaryColor
             style = Paint.Style.FILL
         }
 
@@ -250,6 +254,7 @@ object TapIndicatorOverlay {
     private class SwipeTrailView(
         context: Context,
         density: Float,
+        primaryColor: Int,
         private val lx1: Float,
         private val ly1: Float,
         private val lx2: Float,
@@ -266,7 +271,7 @@ object TapIndicatorOverlay {
             strokeCap = Paint.Cap.ROUND
         }
         private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFF2E63.toInt()
+            color = primaryColor
             style = Paint.Style.STROKE
             strokeWidth = 4.0f * density
             strokeCap = Paint.Cap.ROUND

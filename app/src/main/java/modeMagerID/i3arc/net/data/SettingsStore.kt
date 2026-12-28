@@ -38,6 +38,7 @@ object SettingsStore {
             maxDistanceM = p.getInt("maxDistanceM", d.maxDistanceM),
             ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
             minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating,
+            minReviews = p.getInt("minReviews", d.minReviews).coerceAtLeast(0),
             addressFilter = p.getBoolean("addressFilter", d.addressFilter),
             addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             addressBlacklistFilter = p.getBoolean("addressBlacklistFilter", d.addressBlacklistFilter),
@@ -48,6 +49,7 @@ object SettingsStore {
             homeModeActive = p.getBoolean("homeModeActive", d.homeModeActive),
             floatingPanel = p.getBoolean("floatingPanel", d.floatingPanel),
             showTapIndicator = p.getBoolean("showTapIndicator", d.showTapIndicator),
+            tapIndicatorColor = p.getInt("tapIndicatorColor", d.tapIndicatorColor),
             debugMode = p.getBoolean("debugMode", d.debugMode)
         )
     }
@@ -79,6 +81,7 @@ object SettingsStore {
             .putInt("maxDistanceM", s.maxDistanceM)
             .putBoolean("ratingFilter", s.ratingFilter)
             .putString("minRating", s.minRating.toString())
+            .putInt("minReviews", s.minReviews.coerceAtLeast(0))
             .putBoolean("addressFilter", s.addressFilter)
             .putString("addressKeyword", s.addressKeyword)
             .putBoolean("addressBlacklistFilter", s.addressBlacklistFilter)
@@ -89,6 +92,7 @@ object SettingsStore {
             .putBoolean("homeModeActive", s.homeModeActive)
             .putBoolean("floatingPanel", s.floatingPanel)
             .putBoolean("showTapIndicator", s.showTapIndicator)
+            .putInt("tapIndicatorColor", s.tapIndicatorColor)
             .putBoolean("debugMode", s.debugMode)
             .apply()
     }

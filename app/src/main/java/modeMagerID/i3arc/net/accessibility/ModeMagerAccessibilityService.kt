@@ -608,7 +608,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             .append(", Refresh=").append(s.autoRefreshOrder).append('\n')
         sb.append("Filter: Harga=").append(if (s.priceFilter) "${s.minPrice}-${s.maxPrice}" else "OFF")
             .append(", Jarak=").append(if (s.distanceFilter) "<=${s.maxDistanceM}m" else "OFF")
-            .append(", Rating=").append(if (s.ratingFilter) ">=${s.minRating}" else "OFF")
+            .append(", Rating=").append(if (s.ratingFilter) ">=${s.minRating}" + (if (s.minReviews > 0) " (${s.minReviews}+)" else "") else "OFF")
             .append(", MapWL=").append(if (s.mapWhitelist.enabled) "${s.mapWhitelist.radiusM}m" else "OFF")
             .append(", MapBL=").append(if (s.mapBlacklist.enabled) "${s.mapBlacklist.radiusM}m" else "OFF")
             .append('\n')

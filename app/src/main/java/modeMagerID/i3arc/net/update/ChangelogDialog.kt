@@ -46,6 +46,15 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 57,
+            title = "Filter Orderan Penumpang & Warna Visual Touch",
+            changes = listOf(
+                "Menambahkan filter minimal jumlah orderan penumpang (default 0) di samping rating minimal.",
+                "Menambahkan pilihan warna visual klik & swipe di Pengaturan.",
+                "Memperbarui label menu awal: Auto Terima Kurir, Auto Skip Order, dan menghilangkan label Aman pada Anti-Deteksi."
+            )
+        ),
+        ChangelogEntry(
             version = 56,
             title = "Visual Klik Kontras Tinggi & Jejak Swipe",
             changes = listOf(

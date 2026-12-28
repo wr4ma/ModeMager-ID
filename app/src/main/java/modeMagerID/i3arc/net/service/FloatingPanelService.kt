@@ -477,7 +477,10 @@ class FloatingPanelService : Service() {
         if (s.autoRefreshOrder) features.add("Auto Refresh")
         if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
         if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
-        if (s.ratingFilter) features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating))
+        if (s.ratingFilter) {
+            val revSuffix = if (s.minReviews > 0) " (${s.minReviews}+)" else ""
+            features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating) + revSuffix)
+        }
         if (s.homeModeActive && s.homeZone.configured) {
             features.add("PULANG ≤" + formatMeters(s.homeZone.radiusM))
         } else if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {

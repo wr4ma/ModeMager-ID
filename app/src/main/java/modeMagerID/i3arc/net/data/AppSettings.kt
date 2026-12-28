@@ -18,6 +18,7 @@ data class AppSettings(
     val maxDistanceM: Int = 2000,
     val ratingFilter: Boolean = true,
     val minRating: Double = 4.80,
+    val minReviews: Int = 0,
     val addressFilter: Boolean = false,
     val addressKeyword: String = "",
     val addressBlacklistFilter: Boolean = false,
@@ -28,5 +29,6 @@ data class AppSettings(
     val homeModeActive: Boolean = false,
     val floatingPanel: Boolean = true,
     val showTapIndicator: Boolean = true,
+    val tapIndicatorColor: Int = 0xFFFF2E63.toInt(),
     val debugMode: Boolean = false
 )

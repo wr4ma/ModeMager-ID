@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -153,6 +156,49 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 checked = s.showTapIndicator,
                 onChange = { on -> vm.updateSettings { st -> st.copy(showTapIndicator = on) } }
             )
+            if (s.showTapIndicator) {
+                val tapColors = listOf(
+                    0xFFFF2E63.toInt() to "Merah",
+                    0xFF00F0FF.toInt() to "Cyan",
+                    0xFFB8F22C.toInt() to "Lime",
+                    0xFFFFE600.toInt() to "Kuning",
+                    0xFFFF6B00.toInt() to "Oranye",
+                    0xFFA855F7.toInt() to "Ungu"
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Warna visual klik",
+                        color = c.textSecondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tapColors.forEach { (argb, _) ->
+                            val selected = s.tapIndicatorColor == argb
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) c.textPrimary else c.border,
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        vm.updateSettings { st -> st.copy(tapIndicatorColor = argb) }
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         AppCard(padding = 12.dp) {

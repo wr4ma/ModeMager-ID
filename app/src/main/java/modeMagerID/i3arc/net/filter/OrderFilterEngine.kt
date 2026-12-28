@@ -42,6 +42,12 @@ object OrderFilterEngine {
         return if (r >= m) Verdict.PASS else Verdict.FAIL
     }
 
+    fun isReviewsAllowed(reviews: Int?, s: AppSettings): Verdict {
+        if (!s.ratingFilter || s.minReviews <= 0) return Verdict.PASS
+        if (reviews == null) return Verdict.UNKNOWN
+        return if (reviews >= s.minReviews) Verdict.PASS else Verdict.FAIL
+    }
+
     fun isOrderTypeAllowed(type: OrderType, s: AppSettings): Verdict {
         return when (type) {
             OrderType.UNKNOWN -> Verdict.UNKNOWN
@@ -153,6 +159,7 @@ object OrderFilterEngine {
         check(isPriceInRange(o.priceRp, s), priceMsg, "Harga tidak terbaca")
         check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
         check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
+        check(isReviewsAllowed(o.reviews, s), "Orderan penumpang di bawah minimum (${s.minReviews})", "Jumlah orderan penumpang tidak terbaca")
         check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
 
         val bl = evaluateDestinationBlacklist(o.destinationText, s)
