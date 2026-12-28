@@ -149,7 +149,7 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
             ToggleRow(
                 title = "Tampilkan visual klik",
-                info = "Menampilkan indikator lingkaran singkat di titik sentuhan otomatis pada layar (butuh izin Tampil di atas app).",
+                info = "Menampilkan indikator lingkaran singkat di titik sentuhan otomatis pada layar.",
                 checked = s.showTapIndicator,
                 onChange = { on -> vm.updateSettings { st -> st.copy(showTapIndicator = on) } }
             )

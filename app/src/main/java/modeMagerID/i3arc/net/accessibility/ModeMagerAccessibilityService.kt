@@ -1420,7 +1420,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 if (AppRepository.settings.showTapIndicator) {
                     val indX = target.exactCenterX().coerceIn(winBounds.left.toFloat(), winBounds.right.toFloat())
                     val indY = cyRaw.coerceIn(winBounds.top.toFloat(), winBounds.bottom.toFloat())
-                    TapIndicatorOverlay.show(applicationContext, indX, indY)
+                    TapIndicatorOverlay.show(this, indX, indY)
                 }
                 return true
             }
@@ -1467,13 +1467,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         if (dispatchGesture(gesture, null, null)) {
             if (AppRepository.settings.showTapIndicator) {
-                TapIndicatorOverlay.show(applicationContext, tapX, tapY)
+                TapIndicatorOverlay.show(this, tapX, tapY)
             }
             return true
         }
         val fallbackOk = fallbackAccessibilityClick(node)
         if (fallbackOk && AppRepository.settings.showTapIndicator) {
-            TapIndicatorOverlay.show(applicationContext, tapX, tapY)
+            TapIndicatorOverlay.show(this, tapX, tapY)
         }
         return fallbackOk
     }
