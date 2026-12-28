@@ -53,20 +53,25 @@ Workflow berjalan otomatis setiap ada **push ke branch `main`** (atau `workflow_
 ---
 
 ## 4. Aturan Kerja untuk Agent
-1. **Otomatis Push ke `main`**:
+1. **Jangan Ubah Konfigurasi Build APK**:
+   - **Dilarang** mengubah `.github/workflows/build.yml`, `app/build.gradle.kts`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, maupun isi folder `released/` (`Ver.wr` dan `.apk`) kecuali user memintanya secara eksplisit.
+2. **Wajib Catat Setiap Perubahan & Statusnya di `Handoff.md`**:
+   - Setiap kali melakukan perubahan pada repository, agent **wajib** mencatatnya di bagian **5. Log Perubahan & Status** pada `Handoff.md` lengkap dengan tanggal, ringkasan perubahan, file yang diubah, dan statusnya (**Selesai** / **Belum Selesai**).
+   - Jika ada pekerjaan yang tertunda atau gagal diverifikasi, tandai statusnya **Belum Selesai** dan jelaskan kendala serta langkah lanjutannya.
+3. **Otomatis Push ke `main`**:
    - Setiap selesai membuat perubahan yang diminta user, langsung commit dan push ke branch `main`.
    - **Jangan** tambahkan `[skip ci]` pada pesan commit perubahan kode agar GitHub Actions (`build.yml`) otomatis mem-build APK versi baru.
-2. **Selalu `pull --rebase` Sebelum `push`**:
+4. **Selalu `pull --rebase` Sebelum `push`**:
    - Karena GitHub Actions membuat commit release (`Release APK v... [skip ci]`) langsung ke `main` setelah setiap build, branch `main` di remote sering lebih maju 1 commit dari lokal. Selalu jalankan `git pull --rebase origin main` sebelum `git push`.
-3. **Jangan Ubah `released/` Secara Manual**:
-   - Jangan mengedit `released/Ver.wr` atau file `.apk` di `released/` secara manual kecuali user memintanya secara eksplisit. Biarkan `build.yml` yang mengelola versi dan file APK.
-4. **Build Lokal di VM**:
+5. **Build Lokal di VM**:
    - Jika build lokal dengan `gradle assembleDebug --no-daemon` gagal karena rate-limit (`429 Too Many Requests`) dari Maven Central di environment VM, pastikan kode diperiksa dengan cermat lalu push ke `main` agar GitHub Actions yang menjalankan build resmi.
 
 ---
 
-## 5. Catatan Perubahan Terakhir
-- **Perbaikan Visual Klik (`TapIndicatorOverlay`)**:
-  - `ModeMagerAccessibilityService.performTap()` sekarang mengirim konteks `this` (`AccessibilityService`) ke `TapIndicatorOverlay.show()`, bukan `applicationContext`.
-  - `TapIndicatorOverlay` menggunakan `TYPE_ACCESSIBILITY_OVERLAY` saat dipanggil dari `AccessibilityService` (dengan fallback `TYPE_APPLICATION_OVERLAY` jika diperlukan) serta mengatur `layoutInDisplayCutoutMode`.
-  - Animasi riak lingkaran & titik tengah digambar langsung di `onDraw()` menggunakan `SystemClock.uptimeMillis()` dan `postInvalidateOnAnimation()` dengan ukuran window `64dp`, sehingga tetap terlihat meski *Animator duration scale* di Opsi Pengembang dimatikan (`0x`) dan tidak terpotong batas window.
+## 5. Log Perubahan & Status
+
+| Tanggal | Perubahan | File Terkait | Status |
+|---|---|---|---|
+| 2026-12-28 | Perbaikan visual klik agar memakai `TYPE_ACCESSIBILITY_OVERLAY` (dengan fallback `TYPE_APPLICATION_OVERLAY`), `layoutInDisplayCutoutMode`, dan animasi `SystemClock.uptimeMillis()` + `postInvalidateOnAnimation()` yang tahan terhadap Animator scale `0x`. | `ModeMagerAccessibilityService.kt`, `TapIndicatorOverlay.kt`, `SettingsScreen.kt` | **Selesai** |
+| 2026-12-28 | Pembuatan `Handoff.md` berisi arsitektur repo, alur `build.yml`, aturan larangan ubah build APK, aturan wajib catat status perubahan, dan aturan otomatis push ke `main`. | `Handoff.md` | **Selesai** |
+
