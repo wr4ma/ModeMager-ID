@@ -411,7 +411,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         path.moveTo(startX, startY)
         path.quadTo(midX, midY, endX, endY)
         val stroke = GestureDescription.StrokeDescription(path, 0, duration)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        val ok = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        if (ok && AppRepository.settings.showTapIndicator) {
+            TapIndicatorOverlay.showSwipe(this, startX, startY, endX, endY, duration)
+        }
+        return ok
     }
 
     private fun processScreen(forceDebugImmediate: Boolean) {
@@ -1343,7 +1347,11 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         path.quadTo(midX, arcY, endX, endY)
         val stroke = GestureDescription.StrokeDescription(path, 0, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, null, null)
+        val ok = dispatchGesture(gesture, null, null)
+        if (ok && AppRepository.settings.showTapIndicator) {
+            TapIndicatorOverlay.showSwipe(this, startX, baseY, endX, endY, duration)
+        }
+        return ok
     }
 
     private fun autoScrollDetailSheet(anchorNode: AccessibilityNodeInfo, winBounds: Rect, humanize: Boolean): Boolean {
@@ -1364,8 +1372,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val path = Path()
         path.moveTo(x, startY)
         path.lineTo(x, endY)
-        val stroke = GestureDescription.StrokeDescription(path, 0, if (humanize) Random.nextLong(160L, 230L) else 180L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        val duration = if (humanize) Random.nextLong(160L, 230L) else 180L
+        val stroke = GestureDescription.StrokeDescription(path, 0, duration)
+        val ok = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        if (ok && AppRepository.settings.showTapIndicator) {
+            TapIndicatorOverlay.showSwipe(this, x, startY, x, endY, duration)
+        }
+        return ok
     }
 
     private fun record(sig: String, o: ScreenOrder, status: OrderStatus, reason: String) {

@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 56,
+            title = "Visual Klik Kontras Tinggi & Jejak Swipe",
+            changes = listOf(
+                "Mengubah warna indikator klik menjadi kontras tinggi (merah-magenta dengan outline putih & titik kuning) agar jelas di layar terang maupun gelap.",
+                "Menambahkan visual jejak swipe otomatis untuk Auto Skip, Auto Refresh (tarik ke bawah), dan gulir layar."
+            )
+        ),
+        ChangelogEntry(
             version = 54,
             title = "Perbaikan Visual Klik & Dokumentasi Handoff",
             changes = listOf(
