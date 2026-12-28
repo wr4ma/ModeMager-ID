@@ -46,6 +46,43 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 54,
+            title = "Perbaikan Visual Klik & Dokumentasi Handoff",
+            changes = listOf(
+                "Visual klik sekarang memakai Accessibility Overlay agar tetap tampil di atas aplikasi inDrive tanpa terblokir.",
+                "Animasi riak visual klik digambar langsung dengan timer internal sehingga tetap muncul meski skala animasi sistem dimatikan."
+            )
+        ),
+        ChangelogEntry(
+            version = 52,
+            title = "Visual Klik & Live Ping HUD",
+            changes = listOf(
+                "Menambahkan indikator visual klik otomatis dengan toggle Tampilkan visual klik di Pengaturan.",
+                "Menambahkan indikator live Ping (ms) di sebelah status SYS:ONLINE pada Panel Melayang."
+            )
+        ),
+        ChangelogEntry(
+            version = 51,
+            title = "Pemulihan Service Cepat",
+            changes = listOf(
+                "Menambahkan tombol Install ulang versi saat ini di Pengaturan untuk memulihkan service yang bermasalah."
+            )
+        ),
+        ChangelogEntry(
+            version = 50,
+            title = "Penyederhanaan Navigasi",
+            changes = listOf(
+                "Menghapus mode Split Screen dan mode navigasi motor Google Maps agar alur utama lebih ringan."
+            )
+        ),
+        ChangelogEntry(
+            version = 49,
+            title = "Fokus Layar Permintaan Transportasi",
+            changes = listOf(
+                "Membatasi Auto Refresh dan Auto Skip agar hanya berjalan di layar daftar Permintaan transportasi."
+            )
+        ),
+        ChangelogEntry(
             version = 46,
             title = "Auto Navigasi Motor (Google Maps)",
             changes = listOf(

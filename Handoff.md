@@ -58,12 +58,16 @@ Workflow berjalan otomatis setiap ada **push ke branch `main`** (atau `workflow_
 2. **Wajib Catat Setiap Perubahan & Statusnya di `Handoff.md`**:
    - Setiap kali melakukan perubahan pada repository, agent **wajib** mencatatnya di bagian **5. Log Perubahan & Status** pada `Handoff.md` lengkap dengan tanggal, ringkasan perubahan, file yang diubah, dan statusnya (**Selesai** / **Belum Selesai**).
    - Jika ada pekerjaan yang tertunda atau gagal diverifikasi, tandai statusnya **Belum Selesai** dan jelaskan kendala serta langkah lanjutannya.
-3. **Otomatis Push ke `main`**:
+3. **Wajib Perbarui Changelog (`ChangelogDialog.kt`) Sebelum Push**:
+   - Agar dialog **"Apa yang Baru"** selalu berubah di setiap update APK, cek angka versi saat ini di `released/Ver.wr` (**tanpa** mengubah isi `released/Ver.wr`).
+   - Tambahkan `ChangelogEntry(version = <Ver.wr + 1>, title = "...", changes = listOf(...))` di urutan paling atas `ChangelogHistory.entries` pada `app/src/main/java/modeMagerID/i3arc/net/update/ChangelogDialog.kt` sebelum commit dan push.
+   - Catat juga ringkasan perubahan tersebut di Bagian 5 `Handoff.md`.
+4. **Otomatis Push ke `main`**:
    - Setiap selesai membuat perubahan yang diminta user, langsung commit dan push ke branch `main`.
    - **Jangan** tambahkan `[skip ci]` pada pesan commit perubahan kode agar GitHub Actions (`build.yml`) otomatis mem-build APK versi baru.
-4. **Selalu `pull --rebase` Sebelum `push`**:
+5. **Selalu `pull --rebase` Sebelum `push`**:
    - Karena GitHub Actions membuat commit release (`Release APK v... [skip ci]`) langsung ke `main` setelah setiap build, branch `main` di remote sering lebih maju 1 commit dari lokal. Selalu jalankan `git pull --rebase origin main` sebelum `git push`.
-5. **Build Lokal di VM**:
+6. **Build Lokal di VM**:
    - Jika build lokal dengan `gradle assembleDebug --no-daemon` gagal karena rate-limit (`429 Too Many Requests`) dari Maven Central di environment VM, pastikan kode diperiksa dengan cermat lalu push ke `main` agar GitHub Actions yang menjalankan build resmi.
 
 ---
@@ -74,4 +78,5 @@ Workflow berjalan otomatis setiap ada **push ke branch `main`** (atau `workflow_
 |---|---|---|---|
 | 2026-12-28 | Perbaikan visual klik agar memakai `TYPE_ACCESSIBILITY_OVERLAY` (dengan fallback `TYPE_APPLICATION_OVERLAY`), `layoutInDisplayCutoutMode`, dan animasi `SystemClock.uptimeMillis()` + `postInvalidateOnAnimation()` yang tahan terhadap Animator scale `0x`. | `ModeMagerAccessibilityService.kt`, `TapIndicatorOverlay.kt`, `SettingsScreen.kt` | **Selesai** |
 | 2026-12-28 | Pembuatan `Handoff.md` berisi arsitektur repo, alur `build.yml`, aturan larangan ubah build APK, aturan wajib catat status perubahan, dan aturan otomatis push ke `main`. | `Handoff.md` | **Selesai** |
+| 2026-12-28 | Memperbarui `ChangelogHistory.entries` (v49–v54) di `ChangelogDialog.kt` dan menambahkan aturan wajib update changelog sebelum push ke `Handoff.md`. | `ChangelogDialog.kt`, `Handoff.md` | **Selesai** |
 
