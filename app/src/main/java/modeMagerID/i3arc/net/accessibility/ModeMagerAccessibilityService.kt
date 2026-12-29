@@ -683,6 +683,36 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun findSkipOfferButton(items: List<NodeItem>): NodeItem? {
+        for (item in items) {
+            val vid = item.viewId.lowercase()
+            val idMatch = (vid.contains("skip") || vid.contains("decline") || vid.contains("pass_offer")) &&
+                !vid.contains("accept") && !vid.contains("tawar")
+            if (OrderParser.isSkipOfferButtonText(item.text) || idMatch) {
+                val clickableParent = findClickableAncestor(item.node)
+                if (clickableParent != null) {
+                    val combined = NodeReader.combinedSubtreeText(clickableParent)
+                    val rect = Rect()
+                    clickableParent.getBoundsInScreen(rect)
+                    val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
+                    val bestText = if (combined.isNotBlank()) combined else item.text
+                    if (OrderParser.isSkipOfferButtonText(bestText) || idMatch) {
+                        return NodeItem(
+                            clickableParent,
+                            bestText,
+                            bestRect,
+                            NodeReader.shortViewId(clickableParent),
+                            clickableParent.isVisibleToUser && item.isVisible
+                        )
+                    }
+                } else if (OrderParser.isSkipOfferButtonText(item.text)) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
     private fun findClickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var cur: AccessibilityNodeInfo? = node
         var up = 0
@@ -914,7 +944,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                     } else if (gate.first == 1) {
                         needsRetry = true
                     } else {
-                        needsRetry = false
+                        val skipRes = handleAuctionStuckSkip(sig, windowItems, allItems, button.node, winBounds, s)
+                        needsRetry = skipRes.first
+                        reason = skipRes.second
                     }
                 } else if (submitOfferBtn != null) {
                     val gate = clickGate("tawar_sub|" + sig, offerCooldown, maxAttempts = 2)
@@ -931,8 +963,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         )
                         reason = if (fastPathMatched) "Fast-Path, tombol Tawarkan diklik" else "Lolos, tombol Tawarkan diklik"
                         needsRetry = true
+                    } else if (gate.first == 1) {
+                        needsRetry = true
                     } else {
-                        needsRetry = gate.first == 1
+                        val skipRes = handleAuctionStuckSkip(sig, windowItems, allItems, button.node, winBounds, s)
+                        needsRetry = skipRes.first
+                        reason = skipRes.second
                     }
                 } else {
                     val scrollGate = clickGate("scroll_offer|" + sig, 900L, maxAttempts = 2)
@@ -962,7 +998,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 } else if (gate.first == 1) {
                     needsRetry = true
                 } else {
-                    needsRetry = false
+                    val skipRes = handleAuctionStuckSkip(sig, windowItems, allItems, button.node, winBounds, s)
+                    needsRetry = skipRes.first
+                    reason = skipRes.second
                 }
             } else {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
@@ -981,6 +1019,47 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
         record(sig, order, status, reason + destinationNote(order, s))
         return needsRetry
+    }
+
+    private fun handleAuctionStuckSkip(
+        sig: String,
+        windowItems: List<NodeItem>,
+        allItems: List<NodeItem>,
+        anchorNode: AccessibilityNodeInfo,
+        winBounds: Rect,
+        s: AppSettings
+    ): Pair<Boolean, String> {
+        val skipBtn = findSkipOfferButton(windowItems) ?: findSkipOfferButton(allItems)
+        if (skipBtn != null) {
+            val skipCooldown = if (s.humanizeInput) Random.nextLong(850L, 1250L) else 650L
+            val skipGate = clickGate("lewati|" + sig, skipCooldown, maxAttempts = 2)
+            return when (skipGate.first) {
+                0 -> {
+                    val minMs = if (s.humanizeInput) 140L else 60L
+                    val maxMs = if (s.humanizeInput) 280L else 120L
+                    scheduleHumanTap(
+                        actionKey = "lewati|" + sig + "|" + skipGate.second,
+                        node = skipBtn.node,
+                        bounds = skipBtn.bounds,
+                        winBounds = winBounds,
+                        isVisible = skipBtn.isVisible,
+                        s = s,
+                        minDelayMs = minMs,
+                        maxDelayMs = maxMs
+                    )
+                    Pair(true, "3x klik tidak menutup lelang, Lewati tawaran diklik")
+                }
+                1 -> Pair(true, "Menunggu jeda klik Lewati tawaran...")
+                else -> Pair(false, "Lewati tawaran sudah dicoba, menunggu jendela tertutup")
+            }
+        }
+
+        val scrollGate = clickGate("scroll_skip|" + sig, 900L, maxAttempts = 1)
+        if (scrollGate.first == 0) {
+            autoScrollDetailSheet(anchorNode, winBounds, s.humanizeInput)
+            return Pair(true, "3x klik gagal, menggulir untuk cari Lewati tawaran...")
+        }
+        return Pair(false, "3x klik gagal, tombol Lewati tawaran tidak ditemukan")
     }
 
     private fun findHighestOffer(all: List<NodeItem>, primary: Int?, acceptBtn: NodeItem?): NodeItem? {
@@ -1308,7 +1387,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (clickStates.size > 200) clickStates.clear()
         var st = clickStates[key]
-        if (st != null && now - st.first > CLICK_WINDOW_MS) st = null
+        val windowMs = if (st != null && st.count >= maxAttempts) 30_000L else CLICK_WINDOW_MS
+        if (st != null && now - st.first > windowMs) st = null
         if (st == null) {
             clickStates[key] = ClickState(now, now, 1)
             return Pair(0, 1)

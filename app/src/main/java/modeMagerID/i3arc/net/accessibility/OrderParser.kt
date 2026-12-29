@@ -144,6 +144,21 @@ object OrderParser {
             low.startsWith("send offer")
     }
 
+    /** Mengenali tombol lewati/tolak tawaran pada jendela detail/lelang inDrive. */
+    fun isSkipOfferButtonText(text: String): Boolean {
+        val low = text.trim().lowercase()
+        if (low.isEmpty() || low.length > 50) return false
+        return low == "lewati tawaran" ||
+            low.startsWith("lewati tawaran") ||
+            low == "lewati" ||
+            low == "tolak tawaran" ||
+            low == "skip offer" ||
+            low.startsWith("skip offer") ||
+            low == "skip" ||
+            low == "decline" ||
+            low == "decline offer"
+    }
+
     /** "4.91 (994)" -> (4.91, 994). Null jika tidak ditemukan. */
     fun parseRating(text: String): Pair<Double, Int>? {
         val m = ratingRegex.find(text) ?: return null

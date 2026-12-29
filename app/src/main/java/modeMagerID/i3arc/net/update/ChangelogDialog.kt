@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 58,
+            title = "Auto Lewati Tawaran saat Jendela Lelang Stuck",
+            changes = listOf(
+                "Jika tombol Terima atau Tawarkan harga sudah diklik 3 kali tetapi jendela lelang belum tertutup (terutama pada order kurir), robot otomatis mengklik tombol Lewati tawaran.",
+                "Memperpanjang kunci percobaan klik lelang menjadi 30 detik agar tidak mengulang klik Terima/Tawar terus-menerus."
+            )
+        ),
+        ChangelogEntry(
             version = 57,
             title = "Filter Orderan Penumpang & Warna Visual Touch",
             changes = listOf(
