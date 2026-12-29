@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 59,
+            title = "Reinstall APK Lokal Tanpa Download Ulang",
+            changes = listOf(
+                "Fitur Reinstall Aplikasi kini menyalin langsung APK versi yang sedang terinstall dari penyimpanan lokal (tanpa perlu mengunduh ulang).",
+                "Otomatis mengikuti versi terbaru setiap kali aplikasi di-update, dengan fallback unduh dari server hanya jika file lokal gagal dibaca."
+            )
+        ),
+        ChangelogEntry(
             version = 58,
             title = "Auto Lewati Tawaran saat Jendela Lelang Stuck",
             changes = listOf(

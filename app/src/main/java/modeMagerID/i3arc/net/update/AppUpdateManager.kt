@@ -219,6 +219,30 @@ object AppUpdateManager {
                 val targetApk = File(updateDir, if (reinstallMode) "ModeMager-ID-reinstall.apk" else "ModeMager-ID-update.apk")
                 if (targetApk.exists()) targetApk.delete()
 
+                if (reinstallMode) {
+                    val sourcePath = appContext.applicationInfo.sourceDir
+                        ?: appContext.applicationInfo.publicSourceDir
+                    val installedApk = if (!sourcePath.isNullOrBlank()) File(sourcePath) else null
+                    if (installedApk != null && installedApk.exists() && installedApk.canRead() && installedApk.length() > 0L) {
+                        val totalBytes = installedApk.length()
+                        installedApk.inputStream().use { input ->
+                            FileOutputStream(targetApk).use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                var bytesCopied = 0L
+                                var read: Int
+                                while (input.read(buffer).also { read = it } != -1) {
+                                    output.write(buffer, 0, read)
+                                    bytesCopied += read
+                                    val progress = (bytesCopied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                    _state.value = _state.value.copy(downloadProgress = progress)
+                                }
+                                output.flush()
+                            }
+                        }
+                        return@withContext targetApk
+                    }
+                }
+
                 val downloadUrl = if (reinstallMode) {
                     val remoteVer = fetchRemoteVersion()
                     if (remoteVer != null && remoteVer > localVer) {

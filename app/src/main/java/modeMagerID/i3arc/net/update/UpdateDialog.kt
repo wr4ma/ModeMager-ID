@@ -61,7 +61,7 @@ fun AutoUpdateHandler() {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = if (isReinstall) {
-                            "Unduh dan pasang ulang versi v${uiState.currentVersion} untuk memulihkan service aksesibilitas yang bermasalah."
+                            "Pasang ulang APK v${uiState.currentVersion} langsung dari penyimpanan lokal (tanpa unduh ulang) untuk memulihkan service aksesibilitas yang bermasalah."
                         } else {
                             "Versi baru aplikasi tersedia (v${uiState.currentVersion} -> v${uiState.latestVersion}). Harap perbarui aplikasi untuk melanjutkan."
                         },
@@ -80,7 +80,7 @@ fun AutoUpdateHandler() {
                         val percent = (uiState.downloadProgress * 100).toInt()
                         Text(
                             text = if (isReinstall) {
-                                "Mengunduh ulang APK... $percent%"
+                                "Menyiapkan APK lokal... $percent%"
                             } else {
                                 "Mengunduh pembaruan... $percent%"
                             },
@@ -113,6 +113,7 @@ fun AutoUpdateHandler() {
                 ) {
                     Text(
                         text = when {
+                            uiState.isDownloading && isReinstall -> "Menyiapkan..."
                             uiState.isDownloading -> "Mengunduh..."
                             isReinstall -> "Reinstall"
                             else -> "Update"
