@@ -2,6 +2,8 @@ package modeMagerID.i3arc.net.ui.dashboard
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,12 +19,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,15 +46,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import modeMagerID.i3arc.net.accessibility.ModeMagerAccessibilityService
 import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AddressTemplates
 import modeMagerID.i3arc.net.data.AppRepository
@@ -57,10 +73,8 @@ import modeMagerID.i3arc.net.ui.components.CompactMetersField
 import modeMagerID.i3arc.net.ui.components.CompactMoneyField
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.MapRadiusPickerDialog
-import modeMagerID.i3arc.net.ui.components.PrimaryButton
-import modeMagerID.i3arc.net.ui.components.SecondaryButton
 import modeMagerID.i3arc.net.ui.components.SectionTitle
-import modeMagerID.i3arc.net.ui.components.StatusDot
+import modeMagerID.i3arc.net.ui.components.StatusPill
 import modeMagerID.i3arc.net.ui.components.ToggleDropdownRow
 import modeMagerID.i3arc.net.ui.components.ToggleRow
 import modeMagerID.i3arc.net.ui.components.formatMeters
@@ -113,200 +127,266 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = ">_ ",
-                        color = c.cyan,
-                        fontSize = 18.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "MODEMAGER",
-                        color = c.accent,
-                        fontSize = 20.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = "INDRIVE_TERM // v$installedVer",
-                    color = c.textSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.6.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        // Card 1: Minimal Hero Status Card (inspired by reference top card)
+        AppCard(padding = 18.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeroDeviceIcon(
+                    color = c.accent,
+                    modifier = Modifier.size(width = 56.dp, height = 82.dp)
                 )
-            }
-
-            if (session != null) {
-                val remainingLabel = remember(session.expireDate, nowMs) {
-                    AuthManager.formatRemainingTime(session.expireDate, nowMs)
-                }
-                Spacer(Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.surface2)
-                            .border(1.dp, c.cyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        horizontalAlignment = Alignment.End
+                Spacer(Modifier.width(18.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${session.user} | ${session.role}",
-                            color = c.cyan,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
+                            text = "ModeMager ID",
+                            color = c.textPrimary,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (session != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { confirmLogout = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                                    contentDescription = "Keluar",
+                                    tint = c.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    val subtitle = if (session != null) {
+                        "v$installedVer • ${session.user} (${session.role})"
+                    } else {
+                        "v$installedVer • Companion App"
+                    }
+                    Text(
+                        text = subtitle,
+                        color = c.textSecondary,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    val pillColor = when {
+                        vm.monitoring && serviceReady -> c.success
+                        serviceReady -> c.accent
+                        else -> c.error
+                    }
+                    val pillText = when {
+                        vm.monitoring && serviceReady -> "Monitoring Aktif"
+                        serviceReady -> "Layanan Siap"
+                        else -> "Aksesibilitas Mati"
+                    }
+                    StatusPill(text = pillText, color = pillColor)
+
+                    if (session != null) {
+                        val remainingLabel = remember(session.expireDate, nowMs) {
+                            AuthManager.formatRemainingTime(session.expireDate, nowMs)
+                        }
+                        Spacer(Modifier.height(7.dp))
                         Text(
-                            text = remainingLabel,
-                            color = if (remainingLabel == "Lifetime") c.success else c.textSecondary,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
+                            text = "Masa aktif: $remainingLabel",
+                            color = c.textSecondary,
+                            fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(c.error.copy(alpha = 0.14f))
-                            .border(1.dp, c.error.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clickable { confirmLogout = true }
-                            .padding(horizontal = 8.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Logout",
-                            tint = c.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
             }
         }
 
-        AppCard(padding = 12.dp) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                StatusChip(
-                    label = "OVERLAY",
-                    ok = overlayOn,
-                    onClick = { openOverlaySettings(context) },
-                    modifier = Modifier.weight(1f)
+        // Card 2: Primary Action Card (inspired by reference bottom card)
+        AppCard(padding = 18.dp) {
+            val allReady = serviceReady && overlayOn
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (allReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = if (allReady) c.success else c.warning,
+                    modifier = Modifier.size(24.dp)
                 )
-                StatusChip(
-                    label = "MONITOR",
-                    ok = serviceReady,
-                    onClick = { openAccessibilitySettings(context) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            if (!serviceReady) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (!accessibilityOn) {
-                        "! Aktifkan layanan aksesibilitas ModeMager untuk memulai."
-                    } else {
-                        "! Aksesibilitas aktif namun service terputus. Matikan lalu hidupkan lagi."
-                    },
-                    color = c.error,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace
+                    text = if (allReady) "Layanan Terhubung" else "Izin Diperlukan",
+                    color = c.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
+
+            Spacer(Modifier.height(8.dp))
+
+            val statusMessage = when {
+                !accessibilityOn -> "Aktifkan layanan aksesibilitas ModeMager untuk memulai."
+                !vm.serviceConnected -> "Aksesibilitas aktif namun terputus. Matikan lalu hidupkan lagi."
+                !overlayOn -> "Aksesibilitas aktif. Izin overlay disarankan agar panel tampil."
+                else -> "Aksesibilitas & Overlay aktif (v$installedVer). Siap memantau order inDrive."
+            }
+            Text(
+                text = statusMessage,
+                color = if (allReady) c.success.copy(alpha = 0.9f) else c.textSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+
             if (cooldownSec > 0) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                val m = cooldownSec / 60
+                val sec = cooldownSec % 60
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(c.warning.copy(alpha = 0.14f))
-                        .border(1.dp, c.warning.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .border(1.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val m = cooldownSec / 60
-                    val sec = cooldownSec % 60
                     Text(
-                        text = "JEDA ANTI-DETEKSI: ${m}m ${sec}d",
+                        text = "Jeda anti-deteksi: ${m}m ${sec}d",
                         color = c.warning,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "[LANJUT]",
+                        text = "Lanjut",
                         color = c.accent,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { AppRepository.clearAntiDetectCooldown() }
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 val active = vm.monitoring
-                if (active) {
-                    SecondaryButton(
-                        text = "STOP",
-                        onClick = { vm.updateMonitoring(false) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    )
-                } else {
-                    PrimaryButton(
-                        text = "START",
-                        enabled = accessibilityOn,
-                        onClick = {
+                Button(
+                    onClick = {
+                        if (active) {
+                            vm.updateMonitoring(false)
+                        } else {
                             vm.updateMonitoring(true)
                             if (s.floatingPanel) FloatingPanel.show(context)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    )
-                }
-                SecondaryButton(
-                    text = "Buka inDrive",
-                    onClick = { openInDrive(context) },
+                        }
+                    },
+                    enabled = active || accessibilityOn,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (active) c.error.copy(alpha = 0.16f) else c.surface2,
+                        contentColor = if (active) c.error else c.textPrimary,
+                        disabledContainerColor = c.surface2.copy(alpha = 0.5f),
+                        disabledContentColor = c.textSecondary
+                    ),
+                    border = if (active) BorderStroke(1.dp, c.error.copy(alpha = 0.45f)) else null,
                     modifier = Modifier
                         .weight(1.25f)
-                        .height(46.dp)
+                        .height(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (active) Icons.Rounded.Close else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (active) "Stop" else "Start",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { openInDrive(context) },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, c.border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = c.accent
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text(
+                        text = "Buka inDrive",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            val permActionLabel = when {
+                !accessibilityOn -> "Aktifkan Aksesibilitas"
+                !overlayOn -> "Aktifkan Izin Overlay"
+                else -> "Izin Aksesibilitas & Overlay"
+            }
+            OutlinedButton(
+                onClick = {
+                    if (!overlayOn && accessibilityOn) {
+                        openOverlaySettings(context)
+                    } else {
+                        openAccessibilitySettings(context)
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, c.border),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = c.accent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = permActionLabel,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
                 )
             }
         }
 
-        AppCard(padding = 12.dp) {
+        // Card 3: Aksi Order
+        AppCard(padding = 16.dp) {
             SectionTitle("Aksi Order")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             ToggleDropdownRow(
                 title = "Auto Terima Order",
                 info = "Normal: langsung klik Terima pada order yang lolos filter.\nTawaran Tertinggi: otomatis memilih nominal tawaran tertinggi untuk harga >= Rp10.000 (harga di bawah Rp10.000 otomatis pakai mode Normal).",
@@ -333,21 +413,21 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 title = "Auto Skip Order",
                 info = "Menggeser/menyembunyikan order yang tidak memenuhi filter agar daftar order tetap bersih.",
                 checked = s.autoSkipOrder,
-                badge = if (s.autoSkipOrder) "SKIP" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoSkipOrder = on) } }
             )
             LineDivider()
             ToggleRow(
-                title = "Auto refresh daftar order",
+                title = "Auto Refresh Daftar",
                 checked = s.autoRefreshOrder,
                 badge = if (s.autoRefreshOrder) "1-2s" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoRefreshOrder = on) } }
             )
         }
 
-        AppCard(padding = 12.dp) {
+        // Card 4: Perlindungan Akun
+        AppCard(padding = 16.dp) {
             SectionTitle("Perlindungan Akun")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             ToggleRow(
                 title = "Anti-Deteksi (Humanize)",
                 info = "Menambahkan jeda reaksi manusiawi, variasi koordinat sentuhan acak, dan lengkungan geser alami.",
@@ -356,27 +436,28 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
             LineDivider()
             ToggleRow(
-                title = "Auto jeda 5 menit saat peringatan",
+                title = "Jeda 5 Menit Saat Peringatan",
                 info = "Jika inDrive menampilkan popup peringatan auto-clicker, tombol Tutup diklik otomatis dan robot berhenti selama 5 menit.",
                 checked = s.autoCooldownOnWarning,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoCooldownOnWarning = on) } }
             )
         }
 
-        AppCard(padding = 12.dp) {
+        // Card 5: Filter Order
+        AppCard(padding = 16.dp) {
             SectionTitle("Filter Order")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
 
             ToggleRow(
-                title = "Filter tarif",
+                title = "Filter Tarif",
                 checked = s.priceFilter,
                 badge = if (s.priceFilter) "${formatRupiah(s.minPrice)}–${formatRupiah(s.maxPrice)}" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(priceFilter = on) } }
             )
             if (s.priceFilter) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                 ) {
                     CompactMoneyField(
                         label = "Min (Rp)",
@@ -396,13 +477,13 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
 
             ToggleRow(
-                title = "Jarak jemput maksimal",
+                title = "Jarak Jemput Maksimal",
                 checked = s.distanceFilter,
                 badge = if (s.distanceFilter) "≤ ${formatMeters(s.maxDistanceM)}" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(distanceFilter = on) } }
             )
             if (s.distanceFilter) {
-                Box(modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)) {
+                Box(modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                     CompactMetersField(
                         label = "Jarak maks",
                         meters = s.maxDistanceM,
@@ -414,7 +495,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             LineDivider()
 
             ToggleRow(
-                title = "Rating & orderan penumpang",
+                title = "Rating & Orderan Penumpang",
                 checked = s.ratingFilter,
                 badge = if (s.ratingFilter) {
                     if (s.minReviews > 0) "★ ${String.format("%.2f", s.minRating)} · ≥${s.minReviews}x"
@@ -424,8 +505,8 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             )
             if (s.ratingFilter) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                 ) {
                     CompactDecimalField(
                         label = "Rating min (0 - 5)",
@@ -443,9 +524,10 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        AppCard(padding = 12.dp) {
-            SectionTitle("Filter Lokasi & Zona Peta")
-            Spacer(Modifier.height(4.dp))
+        // Card 6: Filter Lokasi & Zona Peta
+        AppCard(padding = 16.dp) {
+            SectionTitle("Lokasi & Zona Peta")
+            Spacer(Modifier.height(6.dp))
 
             ToggleRow(
                 title = "Mode Pulang (Basecamp)",
@@ -466,7 +548,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             )
             if (s.homeModeActive || s.homeZone.configured) {
-                Spacer(Modifier.height(4.dp))
                 ZoneActionRow(
                     configured = s.homeZone.configured,
                     summary = if (s.homeZone.configured) {
@@ -474,16 +555,16 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     } else {
                         "Titik pulang belum diatur"
                     },
-                    accentColor = c.cyan,
+                    accentColor = c.accent,
                     onClick = { showHomeMapPicker = true }
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             LineDivider()
 
             ToggleRow(
-                title = "Whitelist zona peta",
+                title = "Whitelist Zona Peta",
                 checked = s.mapWhitelist.enabled,
                 badge = if (s.mapWhitelist.enabled && s.mapWhitelist.configured) formatMeters(s.mapWhitelist.radiusM) else null,
                 onChange = { on ->
@@ -495,7 +576,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             )
             if (s.mapWhitelist.enabled || s.mapWhitelist.configured) {
-                Spacer(Modifier.height(4.dp))
                 ZoneActionRow(
                     configured = s.mapWhitelist.configured,
                     summary = if (s.mapWhitelist.configured) {
@@ -506,13 +586,13 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     accentColor = c.accent,
                     onClick = { showWhitelistMapPicker = true }
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             LineDivider()
 
             ToggleRow(
-                title = "Blacklist zona peta",
+                title = "Blacklist Zona Peta",
                 checked = s.mapBlacklist.enabled,
                 badge = if (s.mapBlacklist.enabled && s.mapBlacklist.configured) formatMeters(s.mapBlacklist.radiusM) else null,
                 onChange = { on ->
@@ -524,7 +604,6 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             )
             if (s.mapBlacklist.enabled || s.mapBlacklist.configured) {
-                Spacer(Modifier.height(4.dp))
                 ZoneActionRow(
                     configured = s.mapBlacklist.configured,
                     summary = if (s.mapBlacklist.configured) {
@@ -535,20 +614,19 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     accentColor = c.error,
                     onClick = { showBlacklistMapPicker = true }
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             LineDivider()
 
             val wlCount = AddressTemplates.count(s.addressKeyword)
             ToggleRow(
-                title = "Whitelist kata kunci tujuan",
+                title = "Whitelist Kata Kunci Tujuan",
                 checked = s.addressFilter,
                 badge = if (s.addressFilter && wlCount > 0) "$wlCount area" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(addressFilter = on) } }
             )
             if (s.addressFilter) {
-                Spacer(Modifier.height(4.dp))
                 ZoneActionRow(
                     configured = wlCount > 0,
                     summary = if (wlCount > 0) {
@@ -559,20 +637,19 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     accentColor = c.accent,
                     onClick = { showKeywordPicker = true }
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             LineDivider()
 
             val blCount = AddressTemplates.count(s.addressBlacklist)
             ToggleRow(
-                title = "Blacklist kata kunci tujuan",
+                title = "Blacklist Kata Kunci Tujuan",
                 checked = s.addressBlacklistFilter,
                 badge = if (s.addressBlacklistFilter && blCount > 0) "$blCount area" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(addressBlacklistFilter = on) } }
             )
             if (s.addressBlacklistFilter) {
-                Spacer(Modifier.height(4.dp))
                 ZoneActionRow(
                     configured = blCount > 0,
                     summary = if (blCount > 0) {
@@ -585,6 +662,8 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
+
+        Spacer(Modifier.height(12.dp))
     }
 
     if (confirmLogout) {
@@ -593,19 +672,20 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             containerColor = c.surface,
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
-            title = { Text("Keluar akun?", fontFamily = FontFamily.Monospace) },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Keluar akun?", fontWeight = FontWeight.SemiBold) },
             text = { Text("Monitoring otomatis akan dihentikan hingga Anda login kembali.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLogout = false
                     AuthManager.logout(context)
                 }) {
-                    Text("KELUAR", color = c.error, fontFamily = FontFamily.Monospace)
+                    Text("Keluar", color = c.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmLogout = false }) {
-                    Text("BATAL", color = c.textPrimary, fontFamily = FontFamily.Monospace)
+                    Text("Batal", color = c.textPrimary)
                 }
             }
         )
@@ -690,6 +770,28 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun HeroDeviceIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.08f, h * 0.06f),
+            size = Size(w * 0.84f, h * 0.88f),
+            cornerRadius = CornerRadius(w * 0.36f, w * 0.36f),
+            style = stroke
+        )
+        val chevron = Path().apply {
+            moveTo(w * 0.34f, h * 0.44f)
+            lineTo(w * 0.50f, h * 0.57f)
+            lineTo(w * 0.66f, h * 0.44f)
+        }
+        drawPath(path = chevron, color = color, style = stroke)
+    }
+}
+
+@Composable
 private fun ZoneActionRow(
     configured: Boolean,
     summary: String,
@@ -700,56 +802,27 @@ private fun ZoneActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(c.surface2)
-            .border(1.dp, if (configured) accentColor.copy(alpha = 0.45f) else c.border, RoundedCornerShape(6.dp))
+            .border(1.dp, if (configured) accentColor.copy(alpha = 0.35f) else c.border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = summary,
             color = if (configured) c.textPrimary else c.textSecondary,
-            fontSize = 11.5.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = if (configured) "[UBAH]" else "[ATUR]",
+            text = if (configured) "Ubah" else "Atur",
             color = accentColor,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun StatusChip(label: String, ok: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = ModeTheme.colors
-    val border = if (ok) c.success.copy(alpha = 0.5f) else c.error.copy(alpha = 0.55f)
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(c.surface2)
-            .border(1.dp, border, RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        StatusDot(if (ok) c.success else c.error)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = label,
-            color = c.textPrimary,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

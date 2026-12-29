@@ -116,19 +116,10 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = ">_ PENGATURAN",
-            color = c.accent,
-            fontSize = 19.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp
-        )
-
-        AppCard(padding = 12.dp) {
+        AppCard(padding = 16.dp) {
             SectionTitle("Tampilan")
             Spacer(Modifier.height(8.dp))
             val modes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)

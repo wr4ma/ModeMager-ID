@@ -7,15 +7,15 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,10 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,42 +161,88 @@ fun AppRoot(vm: MainViewModel) {
     }
 }
 
-private data class TabItem(val label: String, val icon: ImageVector)
-
 @Composable
 fun MainApp(vm: MainViewModel) {
     val c = ModeTheme.colors
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = remember {
-        listOf(
-            TabItem("HOME", Icons.Filled.Home),
-            TabItem("SYS", Icons.Filled.Settings)
-        )
+
+    BackHandler(enabled = tab != 0) {
+        tab = 0
     }
 
     Scaffold(
         containerColor = c.background,
-        bottomBar = {
-            Column(Modifier.background(c.surface)) {
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(c.border)
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    tabs.forEachIndexed { index, item ->
-                        NavItem(
-                            item = item,
-                            selected = tab == index,
-                            modifier = Modifier.weight(1f),
-                            onClick = { tab = index }
-                        )
+                    if (tab == 0) {
+                        BrandGlyph(color = c.accent, modifier = Modifier.size(24.dp))
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { tab = 0 }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Kembali",
+                                tint = c.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (tab == 0) "ModeMager" else "Pengaturan",
+                        color = c.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.size(36.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    if (tab == 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { tab = 1 }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Pengaturan",
+                                tint = c.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -200,7 +250,7 @@ fun MainApp(vm: MainViewModel) {
     ) { innerPadding ->
         Crossfade(
             targetState = tab,
-            animationSpec = tween(110),
+            animationSpec = tween(140),
             label = "tabs",
             modifier = Modifier
                 .fillMaxSize()
@@ -215,29 +265,31 @@ fun MainApp(vm: MainViewModel) {
 }
 
 @Composable
-private fun NavItem(item: TabItem, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val c = ModeTheme.colors
-    val bg = if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent
-    val fg = if (selected) c.accent else c.textSecondary
-    val borderCol = if (selected) c.accent.copy(alpha = 0.45f) else Color.Transparent
-    val source = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .border(1.dp, borderCol, RoundedCornerShape(6.dp))
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(item.icon, contentDescription = item.label, tint = fg)
-        Text(
-            text = item.label,
-            color = fg,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            letterSpacing = 0.6.sp
+private fun BrandGlyph(color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.22f, h * 0.12f),
+            size = Size(w * 0.56f, h * 0.76f),
+            cornerRadius = CornerRadius(w * 0.22f, w * 0.22f),
+            style = stroke
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.38f, h * 0.04f),
+            end = Offset(w * 0.62f, h * 0.04f),
+            strokeWidth = w * 0.11f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.38f, h * 0.96f),
+            end = Offset(w * 0.62f, h * 0.96f),
+            strokeWidth = w * 0.11f,
+            cap = StrokeCap.Round
         )
     }
 }

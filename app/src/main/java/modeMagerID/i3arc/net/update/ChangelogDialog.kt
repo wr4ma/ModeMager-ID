@@ -46,6 +46,15 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 61,
+            title = "Tampilan Baru Lebih Simpel & Bersih",
+            changes = listOf(
+                "Perombakan tema gelap slate-teal minimalis dengan kartu membulat, tipografi bersih, dan switch modern.",
+                "Navigasi bar atas yang ringkas dengan tombol Pengaturan di kanan atas (menggantikan tab bawah).",
+                "Kartu status layanan dan kontrol Start/Stop kini lebih sederhana, rapi, dan mudah dibaca."
+            )
+        ),
+        ChangelogEntry(
             version = 60,
             title = "Auto Tutup / Lewati Jendela Lelang Ditolak Filter",
             changes = listOf(

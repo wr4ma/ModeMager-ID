@@ -68,23 +68,23 @@ fun formatRupiah(value: Int): String = "Rp" + groupThousands(value)
 
 fun formatMeters(value: Int): String = groupThousands(value) + " m"
 
-private val OnAccent = Color(0xFF060908)
-private val TermCardShape = RoundedCornerShape(8.dp)
-private val TermControlShape = RoundedCornerShape(6.dp)
+private val OnAccent = Color(0xFF071311)
+private val CardShape = RoundedCornerShape(20.dp)
+private val ControlShape = RoundedCornerShape(14.dp)
 
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 13.dp,
+    padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = ModeTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(TermCardShape)
+            .clip(CardShape)
             .background(c.surface)
-            .border(1.dp, c.border, TermCardShape)
+            .border(1.dp, c.border, CardShape)
             .padding(padding),
         content = content
     )
@@ -95,19 +95,10 @@ fun SectionTitle(text: String, info: String? = null) {
     val c = ModeTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "// ",
-            color = c.cyan,
-            fontSize = 13.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = text.uppercase(),
+            text = text,
             color = c.textPrimary,
-            fontSize = 13.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
         )
         if (!info.isNullOrBlank()) {
             Spacer(Modifier.width(6.dp))
@@ -123,19 +114,18 @@ fun InfoBadge(title: String, message: String) {
 
     Box(
         modifier = Modifier
-            .size(17.dp)
+            .size(18.dp)
             .clip(CircleShape)
             .background(c.surface2)
-            .border(1.dp, c.cyan.copy(alpha = 0.55f), CircleShape)
+            .border(1.dp, c.border, CircleShape)
             .clickable { open = true },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = "i",
-            color = c.cyan,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
+            color = c.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
         )
     }
 
@@ -145,26 +135,26 @@ fun InfoBadge(title: String, message: String) {
             containerColor = c.surface,
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
+            shape = CardShape,
             title = {
                 Text(
-                    text = ">_ $title",
-                    color = c.accent,
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                    text = title,
+                    color = c.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
                 Text(
                     text = message,
-                    color = c.textPrimary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
+                    color = c.textSecondary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
                 )
             },
             confirmButton = {
                 TextButton(onClick = { open = false }) {
-                    Text("OK", color = c.cyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("Mengerti", color = c.accent, fontWeight = FontWeight.SemiBold)
                 }
             }
         )
@@ -178,7 +168,7 @@ fun LineDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(c.border)
+            .background(c.border.copy(alpha = 0.65f))
     )
 }
 
@@ -186,29 +176,28 @@ fun LineDivider() {
 fun StatusDot(color: Color) {
     Box(
         modifier = Modifier
-            .size(7.dp)
-            .background(color, RoundedCornerShape(2.dp))
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(color)
     )
 }
 
 @Composable
 fun StatusPill(text: String, color: Color) {
-    val c = ModeTheme.colors
     Row(
         modifier = Modifier
-            .clip(TermControlShape)
-            .background(c.surface2)
-            .border(1.dp, c.border, TermControlShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.35f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(color)
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             text = text,
-            color = c.textPrimary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
+            color = color,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium
         )
     }
@@ -218,25 +207,24 @@ fun StatusPill(text: String, color: Color) {
 fun StatusChip(label: String, ok: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val c = ModeTheme.colors
     val dot = if (ok) c.success else c.error
-    val borderCol = if (ok) c.border else c.error.copy(alpha = 0.55f)
+    val borderCol = if (ok) c.border else c.error.copy(alpha = 0.45f)
     val mod = modifier
-        .clip(TermControlShape)
+        .clip(ControlShape)
         .background(c.surface2)
-        .border(1.dp, borderCol, TermControlShape)
+        .border(1.dp, borderCol, ControlShape)
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(horizontal = 9.dp, vertical = 7.dp)
+        .padding(horizontal = 10.dp, vertical = 8.dp)
     Row(
         modifier = mod,
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusDot(dot)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
-            text = label.uppercase(),
+            text = label,
             color = c.textPrimary,
-            fontSize = 11.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
     }
@@ -252,8 +240,7 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
         Text(
             text = label,
             color = c.textSecondary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f)
         )
         StatusDot(if (ok) c.success else c.error)
@@ -261,8 +248,7 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
         Text(
             text = if (ok) okText else offText,
             color = c.textPrimary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         )
     }
@@ -277,81 +263,46 @@ fun CyberpunkSwitch(
     val c = ModeTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val trackBg by animateColorAsState(
-        targetValue = if (checked) c.accent.copy(alpha = 0.16f) else c.surface2,
-        animationSpec = tween(140),
-        label = "cyberTrackBg"
+        targetValue = if (checked) c.accent.copy(alpha = 0.25f) else c.surface2,
+        animationSpec = tween(160),
+        label = "switchTrackBg"
     )
     val borderCol by animateColorAsState(
-        targetValue = if (checked) c.accent else c.border,
-        animationSpec = tween(140),
-        label = "cyberBorder"
+        targetValue = if (checked) c.accent.copy(alpha = 0.65f) else c.border,
+        animationSpec = tween(160),
+        label = "switchBorder"
     )
     val thumbBg by animateColorAsState(
-        targetValue = if (checked) c.accent else c.textSecondary.copy(alpha = 0.55f),
-        animationSpec = tween(140),
-        label = "cyberThumb"
+        targetValue = if (checked) c.accent else c.textSecondary,
+        animationSpec = tween(160),
+        label = "switchThumb"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 32.dp else 3.dp,
-        animationSpec = tween(140),
-        label = "cyberOffset"
+        targetValue = if (checked) 23.dp else 3.dp,
+        animationSpec = tween(160),
+        label = "switchOffset"
     )
 
     Box(
         modifier = modifier
-            .width(64.dp)
-            .height(26.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .width(48.dp)
+            .height(28.dp)
+            .clip(CircleShape)
             .background(trackBg)
-            .border(1.dp, borderCol, RoundedCornerShape(4.dp))
+            .border(1.dp, borderCol, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
             ) { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart
     ) {
-        // Terminal ON / OFF background indicators
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "ON",
-                color = if (checked) c.accent else Color.Transparent,
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "OFF",
-                color = if (!checked) c.textSecondary else Color.Transparent,
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        // Rectangular cyberpunk sliding block
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .width(29.dp)
-                .height(20.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(thumbBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (checked) "||" else "--",
-                color = if (checked) OnAccent else c.background,
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-        }
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(thumbBg)
+        )
     }
 }
 
@@ -368,40 +319,45 @@ fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                color = c.textPrimary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            if (!info.isNullOrBlank()) {
-                Spacer(Modifier.width(6.dp))
-                InfoBadge(title = title, message = info)
-            }
-            if (!badge.isNullOrBlank()) {
-                Spacer(Modifier.width(7.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "[$badge]",
-                    color = c.cyan,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(c.cyan.copy(alpha = 0.12f))
-                        .border(1.dp, c.cyan.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                    text = title,
+                    color = c.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (!info.isNullOrBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    InfoBadge(title = title, message = info)
+                }
+                if (!badge.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = badge,
+                        color = c.accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.accent.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    color = c.textSecondary,
+                    fontSize = 12.sp
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         CyberpunkSwitch(
             checked = checked,
             onCheckedChange = onChange
@@ -426,7 +382,7 @@ fun ToggleDropdownRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -436,13 +392,13 @@ fun ToggleDropdownRow(
             Text(
                 text = title,
                 color = c.textPrimary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!info.isNullOrBlank()) {
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
                 InfoBadge(title = title, message = info)
             }
         }
@@ -450,30 +406,29 @@ fun ToggleDropdownRow(
         Box {
             Row(
                 modifier = Modifier
-                    .clip(TermControlShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(c.surface2)
                     .border(
                         1.dp,
-                        if (checked) c.cyan.copy(alpha = 0.45f) else c.border,
-                        TermControlShape
+                        if (checked) c.accent.copy(alpha = 0.45f) else c.border,
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable { expanded = true }
-                    .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = selectedLabel,
-                    color = if (checked) c.cyan else c.textSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    color = if (checked) c.accent else c.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
                 )
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = "Pilih mode",
-                    tint = if (checked) c.cyan else c.textSecondary,
+                    tint = if (checked) c.accent else c.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -488,10 +443,9 @@ fun ToggleDropdownRow(
                         text = {
                             Text(
                                 text = label,
-                                color = if (isSelected) c.cyan else c.textPrimary,
-                                fontSize = 12.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                color = if (isSelected) c.accent else c.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         },
                         onClick = {
@@ -502,7 +456,7 @@ fun ToggleDropdownRow(
                 }
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         CyberpunkSwitch(
             checked = checked,
             onCheckedChange = onChange
@@ -525,7 +479,7 @@ fun DropdownRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -535,13 +489,13 @@ fun DropdownRow(
             Text(
                 text = title,
                 color = c.textPrimary,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!info.isNullOrBlank()) {
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
                 InfoBadge(title = title, message = info)
             }
         }
@@ -549,12 +503,12 @@ fun DropdownRow(
         Box {
             Row(
                 modifier = Modifier
-                    .clip(TermControlShape)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(c.surface2)
                     .border(
                         1.dp,
-                        if (selectedIndex > 0) c.cyan.copy(alpha = 0.45f) else c.border,
-                        TermControlShape
+                        if (selectedIndex > 0) c.accent.copy(alpha = 0.45f) else c.border,
+                        RoundedCornerShape(10.dp)
                     )
                     .clickable { expanded = true }
                     .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -562,17 +516,16 @@ fun DropdownRow(
             ) {
                 Text(
                     text = selectedLabel,
-                    color = if (selectedIndex > 0) c.cyan else c.textPrimary,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedIndex > 0) c.accent else c.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false
                 )
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = "Pilih mode",
-                    tint = if (selectedIndex > 0) c.cyan else c.textSecondary,
+                    tint = if (selectedIndex > 0) c.accent else c.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -587,10 +540,9 @@ fun DropdownRow(
                         text = {
                             Text(
                                 text = label,
-                                color = if (isSelected) c.cyan else c.textPrimary,
-                                fontSize = 12.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                color = if (isSelected) c.accent else c.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         },
                         onClick = {
@@ -615,29 +567,28 @@ fun SegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(TermControlShape)
+            .clip(ControlShape)
             .background(c.surface2)
-            .border(1.dp, c.border, TermControlShape)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .border(1.dp, c.border, ControlShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEachIndexed { i, label ->
             val sel = i == selected
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (sel) c.accent else Color.Transparent)
                     .clickable { onSelect(i) }
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = label.uppercase(),
+                    text = label,
                     color = if (sel) OnAccent else c.textSecondary,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -699,7 +650,7 @@ fun NumberField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number
         ),
-        shape = TermControlShape,
+        shape = ControlShape,
         colors = fieldColors(),
         modifier = modifier
     )
@@ -727,7 +678,7 @@ fun KeywordField(
         label = { Text(label, fontSize = 12.sp) },
         enabled = enabled,
         singleLine = true,
-        shape = TermControlShape,
+        shape = ControlShape,
         colors = fieldColors(),
         modifier = modifier
     )
@@ -791,7 +742,7 @@ fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = TermControlShape,
+        shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
             contentColor = contentColor ?: OnAccent,
@@ -800,11 +751,10 @@ fun PrimaryButton(
         )
     ) {
         Text(
-            text = text.uppercase(),
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            letterSpacing = 0.6.sp
+            text = text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            maxLines = 1
         )
     }
 }
@@ -821,20 +771,20 @@ fun SecondaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = TermControlShape,
+        shape = ControlShape,
         border = BorderStroke(1.dp, c.border),
         colors = ButtonDefaults.buttonColors(
-            containerColor = c.surface2,
-            contentColor = c.textPrimary,
-            disabledContainerColor = c.surface2,
+            containerColor = Color.Transparent,
+            contentColor = c.accent,
+            disabledContainerColor = Color.Transparent,
             disabledContentColor = c.textSecondary
         )
     ) {
         Text(
             text = text,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.5.sp
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.5.sp,
+            maxLines = 1
         )
     }
 }
