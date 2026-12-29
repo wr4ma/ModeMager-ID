@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 60,
+            title = "Auto Tutup / Lewati Jendela Lelang Ditolak Filter",
+            changes = listOf(
+                "Saat jendela lelang muncul dan order tidak memenuhi filter (misalnya jarak jemput melebihi batas), robot otomatis mengklik tombol Lewati tawaran atau Tutup agar layar tidak stuck."
+            )
+        ),
+        ChangelogEntry(
             version = 59,
             title = "Reinstall APK Lokal Tanpa Download Ulang",
             changes = listOf(

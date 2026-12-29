@@ -713,6 +713,37 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun findCloseButton(items: List<NodeItem>): NodeItem? {
+        for (item in items) {
+            val low = item.text.trim().lowercase()
+            val vid = item.viewId.lowercase()
+            if (vid.contains("touch_outside")) continue
+            val textMatch = low == "tutup" || low == "close" || low == "batal" || low == "kembali"
+            val idMatch = (vid.contains("close") || vid.contains("dismiss")) &&
+                !vid.contains("accept") && !vid.contains("tawar")
+            if (textMatch || idMatch) {
+                val clickableParent = findClickableAncestor(item.node)
+                if (clickableParent != null) {
+                    val combined = NodeReader.combinedSubtreeText(clickableParent)
+                    val rect = Rect()
+                    clickableParent.getBoundsInScreen(rect)
+                    val bestRect = if (rect.width() > 0 && rect.height() > 0) rect else item.bounds
+                    val bestText = if (combined.isNotBlank()) combined else item.text.ifBlank { "Tutup" }
+                    return NodeItem(
+                        clickableParent,
+                        bestText,
+                        bestRect,
+                        NodeReader.shortViewId(clickableParent),
+                        clickableParent.isVisibleToUser && item.isVisible
+                    )
+                } else if (textMatch && item.node.isClickable && item.node.isEnabled) {
+                    return item
+                }
+            }
+        }
+        return null
+    }
+
     private fun findClickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         var cur: AccessibilityNodeInfo? = node
         var up = 0
@@ -1005,6 +1036,18 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             } else {
                 reason = "Lolos (Auto Terima dan Auto Tawar OFF, klik manual)"
             }
+        } else if (status == OrderStatus.REJECTED && (s.autoAuction || s.autoOfferHighest || s.autoSkipOrder)) {
+            val dismissRes = handleAuctionDismiss(
+                sig = sig,
+                windowItems = windowItems,
+                allItems = allItems,
+                anchorNode = button.node,
+                winBounds = winBounds,
+                s = s,
+                prefixReason = reason
+            )
+            needsRetry = dismissRes.first
+            reason = dismissRes.second
         }
 
         debugTrace?.apply {
@@ -1029,7 +1072,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         winBounds: Rect,
         s: AppSettings
     ): Pair<Boolean, String> {
-        val skipBtn = findSkipOfferButton(windowItems) ?: findSkipOfferButton(allItems)
+        val skipBtn = findSkipOfferButton(windowItems)
+            ?: findSkipOfferButton(allItems)
+            ?: findCloseButton(windowItems)
+            ?: findCloseButton(allItems)
         if (skipBtn != null) {
             val skipCooldown = if (s.humanizeInput) Random.nextLong(850L, 1250L) else 650L
             val skipGate = clickGate("lewati|" + sig, skipCooldown, maxAttempts = 2)
@@ -1047,10 +1093,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                         minDelayMs = minMs,
                         maxDelayMs = maxMs
                     )
-                    Pair(true, "3x klik tidak menutup lelang, Lewati tawaran diklik")
+                    Pair(true, "3x klik tidak menutup lelang, ${skipBtn.text} diklik")
                 }
-                1 -> Pair(true, "Menunggu jeda klik Lewati tawaran...")
-                else -> Pair(false, "Lewati tawaran sudah dicoba, menunggu jendela tertutup")
+                1 -> Pair(true, "Menunggu jeda klik ${skipBtn.text}...")
+                else -> Pair(false, "${skipBtn.text} sudah dicoba, menunggu jendela tertutup")
             }
         }
 
@@ -1060,6 +1106,51 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             return Pair(true, "3x klik gagal, menggulir untuk cari Lewati tawaran...")
         }
         return Pair(false, "3x klik gagal, tombol Lewati tawaran tidak ditemukan")
+    }
+
+    private fun handleAuctionDismiss(
+        sig: String,
+        windowItems: List<NodeItem>,
+        allItems: List<NodeItem>,
+        anchorNode: AccessibilityNodeInfo,
+        winBounds: Rect,
+        s: AppSettings,
+        prefixReason: String
+    ): Pair<Boolean, String> {
+        val dismissBtn = findSkipOfferButton(windowItems)
+            ?: findSkipOfferButton(allItems)
+            ?: findCloseButton(windowItems)
+            ?: findCloseButton(allItems)
+        if (dismissBtn != null) {
+            val skipCooldown = if (s.humanizeInput) Random.nextLong(850L, 1250L) else 650L
+            val gate = clickGate("tutup_tolak|" + sig, skipCooldown, maxAttempts = 2)
+            return when (gate.first) {
+                0 -> {
+                    val minMs = if (s.humanizeInput) 120L else 55L
+                    val maxMs = if (s.humanizeInput) 240L else 110L
+                    scheduleHumanTap(
+                        actionKey = "tutup_tolak|" + sig + "|" + gate.second,
+                        node = dismissBtn.node,
+                        bounds = dismissBtn.bounds,
+                        winBounds = winBounds,
+                        isVisible = dismissBtn.isVisible,
+                        s = s,
+                        minDelayMs = minMs,
+                        maxDelayMs = maxMs
+                    )
+                    Pair(true, "$prefixReason (${dismissBtn.text} diklik)")
+                }
+                1 -> Pair(true, "$prefixReason (menunggu jeda tutup/lewati...)")
+                else -> Pair(false, "$prefixReason (tutup/lewati sudah dicoba)")
+            }
+        }
+
+        val scrollGate = clickGate("scroll_reject|" + sig, 900L, maxAttempts = 1)
+        if (scrollGate.first == 0) {
+            autoScrollDetailSheet(anchorNode, winBounds, s.humanizeInput)
+            return Pair(true, "$prefixReason (menggulir cari Tutup/Lewati...)")
+        }
+        return Pair(false, "$prefixReason (tombol Tutup/Lewati tidak ditemukan)")
     }
 
     private fun findHighestOffer(all: List<NodeItem>, primary: Int?, acceptBtn: NodeItem?): NodeItem? {
