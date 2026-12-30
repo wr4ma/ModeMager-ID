@@ -3,15 +3,16 @@ package modeMagerID.i3arc.net.ui.dashboard
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,14 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +68,7 @@ import modeMagerID.i3arc.net.ui.components.CompactMoneyField
 import modeMagerID.i3arc.net.ui.components.LineDivider
 import modeMagerID.i3arc.net.ui.components.MapRadiusPickerDialog
 import modeMagerID.i3arc.net.ui.components.SectionTitle
+import modeMagerID.i3arc.net.ui.components.StatusDot
 import modeMagerID.i3arc.net.ui.components.StatusPill
 import modeMagerID.i3arc.net.ui.components.ToggleDropdownRow
 import modeMagerID.i3arc.net.ui.components.ToggleRow
@@ -130,35 +125,80 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Card 1: Minimal Hero Status Card (inspired by reference top card)
-        AppCard(padding = 18.dp) {
+        // Card 1: Split Status (Left) | Account Info (Right)
+        AppCard(padding = 16.dp) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HeroDeviceIcon(
-                    color = c.accent,
-                    modifier = Modifier.size(width = 56.dp, height = 82.dp)
+                // Left: Status Layanan & Permission
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val serviceLabel = when {
+                        vm.monitoring && serviceReady -> "Aktif"
+                        serviceReady -> "Siap"
+                        else -> "Mati"
+                    }
+                    val serviceColor = when {
+                        vm.monitoring && serviceReady -> c.success
+                        serviceReady -> c.accent
+                        else -> c.error
+                    }
+                    StatusItemRow(
+                        label = "Layanan",
+                        statusText = serviceLabel,
+                        dotColor = serviceColor
+                    )
+                    StatusItemRow(
+                        label = "Aksesibilitas",
+                        statusText = if (accessibilityOn) "Aktif" else "Mati",
+                        dotColor = if (accessibilityOn) c.success else c.error,
+                        onClick = { openAccessibilitySettings(context) }
+                    )
+                    StatusItemRow(
+                        label = "Overlay",
+                        statusText = if (overlayOn) "Aktif" else "Mati",
+                        dotColor = if (overlayOn) c.success else c.error,
+                        onClick = { openOverlaySettings(context) }
+                    )
+                }
+
+                // Vertical Divider
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 14.dp)
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(c.border)
                 )
-                Spacer(Modifier.width(18.dp))
-                Column(modifier = Modifier.weight(1f)) {
+
+                // Right: Nama, Status & Masa Aktif Akun
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "ModeMager ID",
+                            text = session?.user ?: "Tamu",
                             color = c.textPrimary,
-                            fontSize = 17.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (session != null) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(26.dp)
                                     .clip(CircleShape)
                                     .clickable { confirmLogout = true },
                                 contentAlignment = Alignment.Center
@@ -167,52 +207,31 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                     imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
                                     contentDescription = "Keluar",
                                     tint = c.textSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
                     }
 
-                    val subtitle = if (session != null) {
-                        "v$installedVer • ${session.user} (${session.role})"
+                    StatusPill(
+                        text = session?.role ?: "Non-Aktif",
+                        color = if (session != null) c.accent else c.textSecondary
+                    )
+
+                    val remainingLabel = if (session != null) {
+                        remember(session.expireDate, nowMs) {
+                            AuthManager.formatRemainingTime(session.expireDate, nowMs)
+                        }
                     } else {
-                        "v$installedVer • Companion App"
+                        "-"
                     }
                     Text(
-                        text = subtitle,
+                        text = "Masa aktif: $remainingLabel",
                         color = c.textSecondary,
-                        fontSize = 12.5.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    val pillColor = when {
-                        vm.monitoring && serviceReady -> c.success
-                        serviceReady -> c.accent
-                        else -> c.error
-                    }
-                    val pillText = when {
-                        vm.monitoring && serviceReady -> "Monitoring Aktif"
-                        serviceReady -> "Layanan Siap"
-                        else -> "Aksesibilitas Mati"
-                    }
-                    StatusPill(text = pillText, color = pillColor)
-
-                    if (session != null) {
-                        val remainingLabel = remember(session.expireDate, nowMs) {
-                            AuthManager.formatRemainingTime(session.expireDate, nowMs)
-                        }
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            text = "Masa aktif: $remainingLabel",
-                            color = c.textSecondary,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
@@ -770,24 +789,39 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HeroDeviceIcon(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(w * 0.08f, h * 0.06f),
-            size = Size(w * 0.84f, h * 0.88f),
-            cornerRadius = CornerRadius(w * 0.36f, w * 0.36f),
-            style = stroke
-        )
-        val chevron = Path().apply {
-            moveTo(w * 0.34f, h * 0.44f)
-            lineTo(w * 0.50f, h * 0.57f)
-            lineTo(w * 0.66f, h * 0.44f)
+private fun StatusItemRow(
+    label: String,
+    statusText: String,
+    dotColor: Color,
+    onClick: (() -> Unit)? = null
+) {
+    val c = ModeTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else it }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            StatusDot(dotColor)
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = label,
+                color = c.textSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        drawPath(path = chevron, color = color, style = stroke)
+        Text(
+            text = statusText,
+            color = dotColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 

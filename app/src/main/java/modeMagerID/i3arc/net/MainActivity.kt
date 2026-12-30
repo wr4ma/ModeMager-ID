@@ -180,69 +180,54 @@ fun MainApp(vm: MainViewModel) {
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.size(36.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (tab == 0) {
-                        BrandGlyph(color = c.accent, modifier = Modifier.size(24.dp))
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { tab = 0 }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = c.textPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                if (tab != 0) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { tab = 0 }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Kembali",
+                            tint = c.textPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
 
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (tab == 0) "ModeMager" else "Pengaturan",
-                        color = c.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                Text(
+                    text = if (tab == 0) "ModeMager" else "Pengaturan",
+                    color = c.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
 
-                Box(
-                    modifier = Modifier.size(36.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    if (tab == 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { tab = 1 }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Pengaturan",
-                                tint = c.textSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                if (tab == 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { tab = 1 }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Pengaturan",
+                            tint = c.textSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }

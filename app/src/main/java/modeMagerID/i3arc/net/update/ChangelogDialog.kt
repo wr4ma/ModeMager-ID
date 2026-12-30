@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 62,
+            title = "Perapihan Kartu Status & Header",
+            changes = listOf(
+                "Menghilangkan logo di kiri atas dan memindahkan judul ModeMager ke sisi kiri.",
+                "Merapikan kartu atas dengan pemisah garis vertikal: status layanan & izin aksesibilitas/overlay di kiri, serta nama, status, dan masa aktif akun di kanan."
+            )
+        ),
+        ChangelogEntry(
             version = 61,
             title = "Tampilan Baru Lebih Simpel & Bersih",
             changes = listOf(
