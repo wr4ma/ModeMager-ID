@@ -46,6 +46,13 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 63,
+            title = "Penyederhanaan Kartu Kontrol",
+            changes = listOf(
+                "Menghapus teks status duplikat pada kartu kontrol utama karena status layanan dan izin sudah tampil di kartu atas."
+            )
+        ),
+        ChangelogEntry(
             version = 62,
             title = "Perapihan Kartu Status & Header",
             changes = listOf(

@@ -236,42 +236,9 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        // Card 2: Primary Action Card (inspired by reference bottom card)
-        AppCard(padding = 18.dp) {
-            val allReady = serviceReady && overlayOn
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (allReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-                    contentDescription = null,
-                    tint = if (allReady) c.success else c.warning,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = if (allReady) "Layanan Terhubung" else "Izin Diperlukan",
-                    color = c.textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            val statusMessage = when {
-                !accessibilityOn -> "Aktifkan layanan aksesibilitas ModeMager untuk memulai."
-                !vm.serviceConnected -> "Aksesibilitas aktif namun terputus. Matikan lalu hidupkan lagi."
-                !overlayOn -> "Aksesibilitas aktif. Izin overlay disarankan agar panel tampil."
-                else -> "Aksesibilitas & Overlay aktif (v$installedVer). Siap memantau order inDrive."
-            }
-            Text(
-                text = statusMessage,
-                color = if (allReady) c.success.copy(alpha = 0.9f) else c.textSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-
+        // Card 2: Primary Action Card
+        AppCard(padding = 16.dp) {
             if (cooldownSec > 0) {
-                Spacer(Modifier.height(10.dp))
                 val m = cooldownSec / 60
                 val sec = cooldownSec % 60
                 Row(
@@ -298,9 +265,8 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.clickable { AppRepository.clearAntiDetectCooldown() }
                     )
                 }
+                Spacer(Modifier.height(12.dp))
             }
-
-            Spacer(Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
