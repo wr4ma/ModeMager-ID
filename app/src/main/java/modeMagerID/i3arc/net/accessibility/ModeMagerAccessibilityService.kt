@@ -798,19 +798,20 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     }
 
     private fun evaluateOrder(order: ScreenOrder, s: AppSettings): Pair<OrderStatus, String> {
-        if (s.distanceFilter) {
+        val eff = s.effectiveFor(order.type)
+        if (eff.distanceFilter) {
             val dist = order.pickupDistanceM
             if (dist == null) {
                 return Pair(OrderStatus.UNREADABLE, "Filter jarak aktif, jarak jemput tidak terbaca")
             }
-            if (dist > s.maxDistanceM) {
+            if (dist > eff.maxDistanceM) {
                 return Pair(
                     OrderStatus.REJECTED,
-                    "Jarak " + formatMeters(dist) + " melebihi batas " + formatMeters(s.maxDistanceM)
+                    "Jarak " + formatMeters(dist) + " melebihi batas " + formatMeters(eff.maxDistanceM)
                 )
             }
         }
-        val decision = OrderFilterEngine.shouldProcessOrder(order, s)
+        val decision = OrderFilterEngine.shouldProcessOrder(order, eff)
         return Pair(decision.status, decision.reason)
     }
 

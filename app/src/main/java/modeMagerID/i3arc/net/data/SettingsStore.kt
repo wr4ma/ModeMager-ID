@@ -39,6 +39,14 @@ object SettingsStore {
             ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
             minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating,
             minReviews = p.getInt("minReviews", d.minReviews).coerceAtLeast(0),
+            courierPriceFilter = p.getBoolean("courierPriceFilter", d.courierPriceFilter),
+            courierMinPrice = p.getInt("courierMinPrice", d.courierMinPrice),
+            courierMaxPrice = p.getInt("courierMaxPrice", d.courierMaxPrice),
+            courierDistanceFilter = p.getBoolean("courierDistanceFilter", d.courierDistanceFilter),
+            courierMaxDistanceM = p.getInt("courierMaxDistanceM", d.courierMaxDistanceM),
+            courierRatingFilter = p.getBoolean("courierRatingFilter", d.courierRatingFilter),
+            courierMinRating = p.getString("courierMinRating", null)?.toDoubleOrNull() ?: d.courierMinRating,
+            courierMinReviews = p.getInt("courierMinReviews", d.courierMinReviews).coerceAtLeast(0),
             addressFilter = p.getBoolean("addressFilter", d.addressFilter),
             addressKeyword = p.getString("addressKeyword", d.addressKeyword) ?: d.addressKeyword,
             addressBlacklistFilter = p.getBoolean("addressBlacklistFilter", d.addressBlacklistFilter),
@@ -82,6 +90,14 @@ object SettingsStore {
             .putBoolean("ratingFilter", s.ratingFilter)
             .putString("minRating", s.minRating.toString())
             .putInt("minReviews", s.minReviews.coerceAtLeast(0))
+            .putBoolean("courierPriceFilter", s.courierPriceFilter)
+            .putInt("courierMinPrice", s.courierMinPrice)
+            .putInt("courierMaxPrice", s.courierMaxPrice)
+            .putBoolean("courierDistanceFilter", s.courierDistanceFilter)
+            .putInt("courierMaxDistanceM", s.courierMaxDistanceM)
+            .putBoolean("courierRatingFilter", s.courierRatingFilter)
+            .putString("courierMinRating", s.courierMinRating.toString())
+            .putInt("courierMinReviews", s.courierMinReviews.coerceAtLeast(0))
             .putBoolean("addressFilter", s.addressFilter)
             .putString("addressKeyword", s.addressKeyword)
             .putBoolean("addressBlacklistFilter", s.addressBlacklistFilter)

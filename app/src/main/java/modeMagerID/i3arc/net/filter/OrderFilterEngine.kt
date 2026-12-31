@@ -140,6 +140,7 @@ object OrderFilterEngine {
     fun isOfferHighestAllowed(s: AppSettings): Boolean = s.autoAuction && s.autoOfferHighest
 
     fun shouldProcessOrder(o: ScreenOrder, s: AppSettings): Decision {
+        val eff = s.effectiveFor(o.type)
         val fails = mutableListOf<String>()
         val unknowns = mutableListOf<String>()
 
@@ -152,20 +153,20 @@ object OrderFilterEngine {
         }
 
         val priceMsg = when {
-            s.minPrice > s.maxPrice -> "Rentang harga tidak valid"
-            o.priceRp != null && o.priceRp < s.minPrice -> "Harga di bawah minimum"
+            eff.minPrice > eff.maxPrice -> "Rentang harga tidak valid"
+            o.priceRp != null && o.priceRp < eff.minPrice -> "Harga di bawah minimum"
             else -> "Harga di atas maksimum"
         }
-        check(isPriceInRange(o.priceRp, s), priceMsg, "Harga tidak terbaca")
-        check(isDistanceAllowed(o.pickupDistanceM, s), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
-        check(isRatingAllowed(o.rating, s), "Rating terlalu rendah", "Rating tidak terbaca")
-        check(isReviewsAllowed(o.reviews, s), "Orderan penumpang di bawah minimum (${s.minReviews})", "Jumlah orderan penumpang tidak terbaca")
-        check(isOrderTypeAllowed(o.type, s), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
+        check(isPriceInRange(o.priceRp, eff), priceMsg, "Harga tidak terbaca")
+        check(isDistanceAllowed(o.pickupDistanceM, eff), "Jarak jemput terlalu jauh", "Jarak jemput tidak terbaca")
+        check(isRatingAllowed(o.rating, eff), "Rating terlalu rendah", "Rating tidak terbaca")
+        check(isReviewsAllowed(o.reviews, eff), "Orderan penumpang di bawah minimum (${eff.minReviews})", "Jumlah orderan penumpang tidak terbaca")
+        check(isOrderTypeAllowed(o.type, eff), "Order kurir tidak diizinkan", "Jenis order tidak teridentifikasi")
 
-        val bl = evaluateDestinationBlacklist(o.destinationText, s)
+        val bl = evaluateDestinationBlacklist(o.destinationText, eff)
         check(bl.first, bl.second.ifEmpty { "Tujuan masuk blacklist" }, bl.second.ifEmpty { "Alamat tujuan tidak terbaca" })
 
-        val wl = evaluateDestinationWhitelistOrHome(o.destinationText, s)
+        val wl = evaluateDestinationWhitelistOrHome(o.destinationText, eff)
         check(wl.first, wl.second.ifEmpty { "Tujuan tidak memenuhi zona" }, wl.second.ifEmpty { "Alamat tujuan tidak terbaca" })
 
         return when {

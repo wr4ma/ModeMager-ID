@@ -46,6 +46,15 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 64,
+            title = "Filter Khusus Kurir & Kartu Lipat",
+            changes = listOf(
+                "Menambahkan kartu Filter Order Kurir terpisah (tarif, jarak, rating/orderan) yang otomatis dipakai saat Auto Terima Kurir aktif.",
+                "Menambahkan tombol 1x klik 'Ikuti Kriteria Filter Penumpang' pada Filter Order Kurir.",
+                "Judul kartu filter kini bisa diklik untuk minimize/expand secara otomatis."
+            )
+        ),
+        ChangelogEntry(
             version = 63,
             title = "Penyederhanaan Kartu Kontrol",
             changes = listOf(

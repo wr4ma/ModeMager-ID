@@ -19,6 +19,14 @@ data class AppSettings(
     val ratingFilter: Boolean = true,
     val minRating: Double = 4.80,
     val minReviews: Int = 0,
+    val courierPriceFilter: Boolean = true,
+    val courierMinPrice: Int = 8000,
+    val courierMaxPrice: Int = 13000,
+    val courierDistanceFilter: Boolean = true,
+    val courierMaxDistanceM: Int = 2000,
+    val courierRatingFilter: Boolean = false,
+    val courierMinRating: Double = 4.80,
+    val courierMinReviews: Int = 0,
     val addressFilter: Boolean = false,
     val addressKeyword: String = "",
     val addressBlacklistFilter: Boolean = false,
@@ -31,4 +39,20 @@ data class AppSettings(
     val showTapIndicator: Boolean = true,
     val tapIndicatorColor: Int = 0xFFFF2E63.toInt(),
     val debugMode: Boolean = false
-)
+) {
+    fun effectiveFor(type: OrderType): AppSettings {
+        if (type == OrderType.COURIER && autoCourier) {
+            return copy(
+                priceFilter = courierPriceFilter,
+                minPrice = courierMinPrice,
+                maxPrice = courierMaxPrice,
+                distanceFilter = courierDistanceFilter,
+                maxDistanceM = courierMaxDistanceM,
+                ratingFilter = courierRatingFilter,
+                minRating = courierMinRating,
+                minReviews = courierMinReviews
+            )
+        }
+        return this
+    }
+}
