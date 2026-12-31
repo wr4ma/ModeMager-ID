@@ -7,6 +7,7 @@ data class AppSettings(
     val autoAuction: Boolean = true,
     val autoOfferHighest: Boolean = false,
     val autoCourier: Boolean = false,
+    val courierOfferHighest: Boolean = false,
     val autoSkipOrder: Boolean = false,
     val autoRefreshOrder: Boolean = false,
     val humanizeInput: Boolean = true,
@@ -19,6 +20,7 @@ data class AppSettings(
     val ratingFilter: Boolean = true,
     val minRating: Double = 4.80,
     val minReviews: Int = 0,
+    val courierFollowPassenger: Boolean = false,
     val courierPriceFilter: Boolean = true,
     val courierMinPrice: Int = 8000,
     val courierMaxPrice: Int = 13000,
@@ -42,16 +44,25 @@ data class AppSettings(
 ) {
     fun effectiveFor(type: OrderType): AppSettings {
         if (type == OrderType.COURIER && autoCourier) {
-            return copy(
-                priceFilter = courierPriceFilter,
-                minPrice = courierMinPrice,
-                maxPrice = courierMaxPrice,
-                distanceFilter = courierDistanceFilter,
-                maxDistanceM = courierMaxDistanceM,
-                ratingFilter = courierRatingFilter,
-                minRating = courierMinRating,
-                minReviews = courierMinReviews
-            )
+            return if (courierFollowPassenger) {
+                copy(
+                    autoAuction = true,
+                    autoOfferHighest = courierOfferHighest
+                )
+            } else {
+                copy(
+                    autoAuction = true,
+                    autoOfferHighest = courierOfferHighest,
+                    priceFilter = courierPriceFilter,
+                    minPrice = courierMinPrice,
+                    maxPrice = courierMaxPrice,
+                    distanceFilter = courierDistanceFilter,
+                    maxDistanceM = courierMaxDistanceM,
+                    ratingFilter = courierRatingFilter,
+                    minRating = courierMinRating,
+                    minReviews = courierMinReviews
+                )
+            }
         }
         return this
     }

@@ -923,9 +923,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val tapMaxMs = if (fastPathMatched) 140L else 335L
 
         if (status == OrderStatus.PASSED) {
-            val useOfferHighest = OrderFilterEngine.isOfferHighestAllowed(s) && price != null && price >= 10_000
-            val useNormalAccept = OrderFilterEngine.isAuctionAllowed(s) ||
-                (OrderFilterEngine.isOfferHighestAllowed(s) && !useOfferHighest)
+            val actionSettings = s.effectiveFor(type)
+            val useOfferHighest = OrderFilterEngine.isOfferHighestAllowed(actionSettings) && price != null && price >= 10_000
+            val useNormalAccept = OrderFilterEngine.isAuctionAllowed(actionSettings) ||
+                (OrderFilterEngine.isOfferHighestAllowed(actionSettings) && !useOfferHighest)
             if (useOfferHighest) {
                 val submitOfferBtn = findSubmitOfferButton(windowItems) ?: findSubmitOfferButton(allItems)
                 val offer = findHighestOffer(windowItems, price, button)
@@ -1279,9 +1280,10 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 needsRetry = true
             } else if (status == OrderStatus.PASSED && !clickedOne) {
                 cancelAutoRefresh()
-                val inlineOfferMode = OrderFilterEngine.isOfferHighestAllowed(s) && price != null && price >= 10_000
-                val inlineNormalMode = OrderFilterEngine.isAuctionAllowed(s) ||
-                    (OrderFilterEngine.isOfferHighestAllowed(s) && !inlineOfferMode)
+                val actionSettings = s.effectiveFor(order.type)
+                val inlineOfferMode = OrderFilterEngine.isOfferHighestAllowed(actionSettings) && price != null && price >= 10_000
+                val inlineNormalMode = OrderFilterEngine.isAuctionAllowed(actionSettings) ||
+                    (OrderFilterEngine.isOfferHighestAllowed(actionSettings) && !inlineOfferMode)
                 val inlineOffer = if (inlineOfferMode) findHighestOffer(card.items, price, null) else null
                 val inlineSubmitOffer = if (inlineOfferMode) findSubmitOfferButton(card.items) else null
                 val inlineAccept = if (inlineNormalMode) {

@@ -472,7 +472,7 @@ class FloatingPanelService : Service() {
         if (s.autoAuction) {
             features.add(if (s.autoOfferHighest) "Auto Terima: Max" else "Auto Terima: Normal")
         }
-        if (s.autoCourier) features.add("Auto Kurir")
+        if (s.autoCourier) features.add(if (s.courierOfferHighest) "Auto Kurir: Max" else "Auto Kurir")
         if (s.autoSkipOrder) features.add("Auto Skip")
         if (s.autoRefreshOrder) features.add("Auto Refresh")
         if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))

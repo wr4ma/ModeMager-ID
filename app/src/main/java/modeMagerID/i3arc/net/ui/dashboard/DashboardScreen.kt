@@ -395,10 +395,16 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             )
             LineDivider()
-            ToggleRow(
+            ToggleDropdownRow(
                 title = "Auto Terima Kurir",
+                info = "Normal: langsung klik Terima pada order kurir yang lolos filter.\nTawaran Tertinggi: otomatis memilih nominal tawaran tertinggi untuk harga >= Rp10.000 (harga di bawah Rp10.000 otomatis pakai mode Normal).",
                 checked = s.autoCourier,
-                onChange = { on -> vm.updateSettings { st -> st.copy(autoCourier = on) } }
+                onChange = { on -> vm.updateSettings { st -> st.copy(autoCourier = on) } },
+                options = listOf("Normal", "Tawaran Tertinggi"),
+                selectedIndex = if (s.courierOfferHighest) 1 else 0,
+                onSelectOption = { idx ->
+                    vm.updateSettings { st -> st.copy(courierOfferHighest = (idx == 1)) }
+                }
             )
             LineDivider()
             ToggleRow(
@@ -537,115 +543,109 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 Column {
                     Spacer(Modifier.height(10.dp))
 
-                    OutlinedButton(
-                        onClick = {
-                            vm.updateSettings { st ->
-                                st.copy(
-                                    courierPriceFilter = st.priceFilter,
-                                    courierMinPrice = st.minPrice,
-                                    courierMaxPrice = st.maxPrice,
-                                    courierDistanceFilter = st.distanceFilter,
-                                    courierMaxDistanceM = st.maxDistanceM,
-                                    courierRatingFilter = st.ratingFilter,
-                                    courierMinRating = st.minRating,
-                                    courierMinReviews = st.minReviews
-                                )
-                            }
-                            Toast.makeText(
-                                context,
-                                "Filter kurir disamakan dengan filter penumpang",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, c.accent.copy(alpha = 0.45f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.accent),
+                    ToggleRow(
+                        title = "Ikuti Kriteria Filter Penumpang",
+                        checked = s.courierFollowPassenger,
+                        onChange = { on ->
+                            vm.updateSettings { st -> st.copy(courierFollowPassenger = on) }
+                        }
+                    )
+
+                    val courierCustomEnabled = !s.courierFollowPassenger
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .then(
+                                if (courierCustomEnabled) Modifier
+                                else Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(c.background.copy(alpha = 0.55f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                     ) {
-                        Text(
-                            text = "Ikuti Kriteria Filter Penumpang",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                        LineDivider()
+
+                        ToggleRow(
+                            title = "Filter Tarif Kurir",
+                            checked = s.courierPriceFilter,
+                            badge = if (s.courierPriceFilter) "${formatRupiah(s.courierMinPrice)}–${formatRupiah(s.courierMaxPrice)}" else null,
+                            enabled = courierCustomEnabled,
+                            onChange = { on -> vm.updateSettings { st -> st.copy(courierPriceFilter = on) } }
                         )
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    ToggleRow(
-                        title = "Filter Tarif Kurir",
-                        checked = s.courierPriceFilter,
-                        badge = if (s.courierPriceFilter) "${formatRupiah(s.courierMinPrice)}–${formatRupiah(s.courierMaxPrice)}" else null,
-                        onChange = { on -> vm.updateSettings { st -> st.copy(courierPriceFilter = on) } }
-                    )
-                    if (s.courierPriceFilter) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-                        ) {
-                            CompactMoneyField(
-                                label = "Min (Rp)",
-                                value = s.courierMinPrice,
-                                onValue = { v -> vm.updateSettings { st -> st.copy(courierMinPrice = v) } },
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompactMoneyField(
-                                label = "Max (Rp)",
-                                value = s.courierMaxPrice,
-                                onValue = { v -> vm.updateSettings { st -> st.copy(courierMaxPrice = v) } },
-                                modifier = Modifier.weight(1f)
-                            )
+                        if (s.courierPriceFilter) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                            ) {
+                                CompactMoneyField(
+                                    label = "Min (Rp)",
+                                    value = s.courierMinPrice,
+                                    enabled = courierCustomEnabled,
+                                    onValue = { v -> vm.updateSettings { st -> st.copy(courierMinPrice = v) } },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CompactMoneyField(
+                                    label = "Max (Rp)",
+                                    value = s.courierMaxPrice,
+                                    enabled = courierCustomEnabled,
+                                    onValue = { v -> vm.updateSettings { st -> st.copy(courierMaxPrice = v) } },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
-                    }
 
-                    LineDivider()
+                        LineDivider()
 
-                    ToggleRow(
-                        title = "Jarak Jemput Maksimal Kurir",
-                        checked = s.courierDistanceFilter,
-                        badge = if (s.courierDistanceFilter) "≤ ${formatMeters(s.courierMaxDistanceM)}" else null,
-                        onChange = { on -> vm.updateSettings { st -> st.copy(courierDistanceFilter = on) } }
-                    )
-                    if (s.courierDistanceFilter) {
-                        Box(modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-                            CompactMetersField(
-                                label = "Jarak maks",
-                                meters = s.courierMaxDistanceM,
-                                onMeters = { m -> vm.updateSettings { st -> st.copy(courierMaxDistanceM = m) } }
-                            )
+                        ToggleRow(
+                            title = "Jarak Jemput Maksimal Kurir",
+                            checked = s.courierDistanceFilter,
+                            badge = if (s.courierDistanceFilter) "≤ ${formatMeters(s.courierMaxDistanceM)}" else null,
+                            enabled = courierCustomEnabled,
+                            onChange = { on -> vm.updateSettings { st -> st.copy(courierDistanceFilter = on) } }
+                        )
+                        if (s.courierDistanceFilter) {
+                            Box(modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
+                                CompactMetersField(
+                                    label = "Jarak maks",
+                                    meters = s.courierMaxDistanceM,
+                                    enabled = courierCustomEnabled,
+                                    onMeters = { m -> vm.updateSettings { st -> st.copy(courierMaxDistanceM = m) } }
+                                )
+                            }
                         }
-                    }
 
-                    LineDivider()
+                        LineDivider()
 
-                    ToggleRow(
-                        title = "Rating & Orderan Pengirim",
-                        checked = s.courierRatingFilter,
-                        badge = if (s.courierRatingFilter) {
-                            if (s.courierMinReviews > 0) "★ ${String.format("%.2f", s.courierMinRating)} · ≥${s.courierMinReviews}x"
-                            else "★ ${String.format("%.2f", s.courierMinRating)}"
-                        } else null,
-                        onChange = { on -> vm.updateSettings { st -> st.copy(courierRatingFilter = on) } }
-                    )
-                    if (s.courierRatingFilter) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
-                        ) {
-                            CompactDecimalField(
-                                label = "Rating min (0 - 5)",
-                                value = s.courierMinRating,
-                                onValue = { r -> vm.updateSettings { st -> st.copy(courierMinRating = r) } },
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompactIntField(
-                                label = "Min orderan",
-                                value = s.courierMinReviews,
-                                onValue = { rev -> vm.updateSettings { st -> st.copy(courierMinReviews = rev) } },
-                                modifier = Modifier.weight(1f)
-                            )
+                        ToggleRow(
+                            title = "Rating & Orderan Pengirim",
+                            checked = s.courierRatingFilter,
+                            badge = if (s.courierRatingFilter) {
+                                if (s.courierMinReviews > 0) "★ ${String.format("%.2f", s.courierMinRating)} · ≥${s.courierMinReviews}x"
+                                else "★ ${String.format("%.2f", s.courierMinRating)}"
+                            } else null,
+                            enabled = courierCustomEnabled,
+                            onChange = { on -> vm.updateSettings { st -> st.copy(courierRatingFilter = on) } }
+                        )
+                        if (s.courierRatingFilter) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                            ) {
+                                CompactDecimalField(
+                                    label = "Rating min (0 - 5)",
+                                    value = s.courierMinRating,
+                                    enabled = courierCustomEnabled,
+                                    onValue = { r -> vm.updateSettings { st -> st.copy(courierMinRating = r) } },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CompactIntField(
+                                    label = "Min orderan",
+                                    value = s.courierMinReviews,
+                                    enabled = courierCustomEnabled,
+                                    onValue = { rev -> vm.updateSettings { st -> st.copy(courierMinReviews = rev) } },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

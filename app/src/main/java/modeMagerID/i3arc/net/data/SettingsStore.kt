@@ -27,6 +27,7 @@ object SettingsStore {
             autoAuction = unifiedAutoAuction,
             autoOfferHighest = rawAutoOfferHighest,
             autoCourier = p.getBoolean("autoCourier", d.autoCourier),
+            courierOfferHighest = p.getBoolean("courierOfferHighest", d.courierOfferHighest),
             autoSkipOrder = p.getBoolean("autoSkipOrder", d.autoSkipOrder),
             autoRefreshOrder = p.getBoolean("autoRefreshOrder", d.autoRefreshOrder),
             humanizeInput = p.getBoolean("humanizeInput", d.humanizeInput),
@@ -39,6 +40,7 @@ object SettingsStore {
             ratingFilter = p.getBoolean("ratingFilter", d.ratingFilter),
             minRating = p.getString("minRating", null)?.toDoubleOrNull() ?: d.minRating,
             minReviews = p.getInt("minReviews", d.minReviews).coerceAtLeast(0),
+            courierFollowPassenger = p.getBoolean("courierFollowPassenger", d.courierFollowPassenger),
             courierPriceFilter = p.getBoolean("courierPriceFilter", d.courierPriceFilter),
             courierMinPrice = p.getInt("courierMinPrice", d.courierMinPrice),
             courierMaxPrice = p.getInt("courierMaxPrice", d.courierMaxPrice),
@@ -78,6 +80,7 @@ object SettingsStore {
             .putBoolean("autoOfferHighest", s.autoOfferHighest)
             .putBoolean("autoAcceptUnified", true)
             .putBoolean("autoCourier", s.autoCourier)
+            .putBoolean("courierOfferHighest", s.courierOfferHighest)
             .putBoolean("autoSkipOrder", s.autoSkipOrder)
             .putBoolean("autoRefreshOrder", s.autoRefreshOrder)
             .putBoolean("humanizeInput", s.humanizeInput)
@@ -90,6 +93,7 @@ object SettingsStore {
             .putBoolean("ratingFilter", s.ratingFilter)
             .putString("minRating", s.minRating.toString())
             .putInt("minReviews", s.minReviews.coerceAtLeast(0))
+            .putBoolean("courierFollowPassenger", s.courierFollowPassenger)
             .putBoolean("courierPriceFilter", s.courierPriceFilter)
             .putInt("courierMinPrice", s.courierMinPrice)
             .putInt("courierMaxPrice", s.courierMaxPrice)

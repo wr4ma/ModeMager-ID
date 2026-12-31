@@ -258,22 +258,35 @@ fun StatusLine(label: String, ok: Boolean, okText: String, offText: String) {
 fun CyberpunkSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val c = ModeTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val trackBg by animateColorAsState(
-        targetValue = if (checked) c.accent.copy(alpha = 0.25f) else c.surface2,
+        targetValue = when {
+            !enabled -> c.surface2.copy(alpha = 0.45f)
+            checked -> c.accent.copy(alpha = 0.25f)
+            else -> c.surface2
+        },
         animationSpec = tween(160),
         label = "switchTrackBg"
     )
     val borderCol by animateColorAsState(
-        targetValue = if (checked) c.accent.copy(alpha = 0.65f) else c.border,
+        targetValue = when {
+            !enabled -> c.border.copy(alpha = 0.55f)
+            checked -> c.accent.copy(alpha = 0.65f)
+            else -> c.border
+        },
         animationSpec = tween(160),
         label = "switchBorder"
     )
     val thumbBg by animateColorAsState(
-        targetValue = if (checked) c.accent else c.textSecondary,
+        targetValue = when {
+            !enabled -> c.textSecondary.copy(alpha = 0.35f)
+            checked -> c.accent
+            else -> c.textSecondary
+        },
         animationSpec = tween(160),
         label = "switchThumb"
     )
@@ -291,6 +304,7 @@ fun CyberpunkSwitch(
             .background(trackBg)
             .border(1.dp, borderCol, CircleShape)
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null
             ) { onCheckedChange(!checked) },
@@ -313,7 +327,8 @@ fun ToggleRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     badge: String? = null,
-    info: String? = null
+    info: String? = null,
+    enabled: Boolean = true
 ) {
     val c = ModeTheme.colors
     Row(
@@ -326,7 +341,7 @@ fun ToggleRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
-                    color = c.textPrimary,
+                    color = if (enabled) c.textPrimary else c.textSecondary.copy(alpha = 0.45f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -338,12 +353,15 @@ fun ToggleRow(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = badge,
-                        color = c.accent,
+                        color = if (enabled) c.accent else c.textSecondary.copy(alpha = 0.45f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(c.accent.copy(alpha = 0.14f))
+                            .background(
+                                if (enabled) c.accent.copy(alpha = 0.14f)
+                                else c.surface2.copy(alpha = 0.6f)
+                            )
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
@@ -352,7 +370,7 @@ fun ToggleRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = c.textSecondary,
+                    color = if (enabled) c.textSecondary else c.textSecondary.copy(alpha = 0.4f),
                     fontSize = 12.sp
                 )
             }
@@ -360,7 +378,8 @@ fun ToggleRow(
         Spacer(Modifier.width(12.dp))
         CyberpunkSwitch(
             checked = checked,
-            onCheckedChange = onChange
+            onCheckedChange = onChange,
+            enabled = enabled
         )
     }
 }
@@ -600,17 +619,17 @@ fun fieldColors() = ModeTheme.colors.let { c ->
     OutlinedTextFieldDefaults.colors(
         unfocusedContainerColor = c.surface2,
         focusedContainerColor = c.surface2,
-        disabledContainerColor = Color.Transparent,
+        disabledContainerColor = c.surface2.copy(alpha = 0.4f),
         focusedTextColor = c.textPrimary,
         unfocusedTextColor = c.textPrimary,
-        disabledTextColor = c.textSecondary,
+        disabledTextColor = c.textSecondary.copy(alpha = 0.45f),
         cursorColor = c.cyan,
         focusedBorderColor = c.cyan,
         unfocusedBorderColor = c.border,
-        disabledBorderColor = c.border,
+        disabledBorderColor = c.border.copy(alpha = 0.45f),
         focusedLabelColor = c.cyan,
         unfocusedLabelColor = c.textSecondary,
-        disabledLabelColor = c.textSecondary
+        disabledLabelColor = c.textSecondary.copy(alpha = 0.45f)
     )
 }
 
@@ -794,12 +813,13 @@ fun CompactMoneyField(
     label: String,
     value: Int,
     onValue: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     NumberField(
         label = label,
         initial = value.toString(),
-        enabled = true,
+        enabled = enabled,
         decimal = false,
         isError = false,
         modifier = modifier,
@@ -812,12 +832,13 @@ fun CompactMetersField(
     label: String,
     meters: Int,
     onMeters: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     NumberField(
         label = label,
         initial = meters.toString(),
-        enabled = true,
+        enabled = enabled,
         decimal = false,
         isError = false,
         modifier = modifier.fillMaxWidth(),
@@ -830,12 +851,13 @@ fun CompactDecimalField(
     label: String,
     value: Double,
     onValue: (Double) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     NumberField(
         label = label,
         initial = String.format(java.util.Locale.US, "%.2f", value),
-        enabled = true,
+        enabled = enabled,
         decimal = true,
         isError = false,
         modifier = modifier.fillMaxWidth(),
@@ -851,12 +873,13 @@ fun CompactIntField(
     label: String,
     value: Int,
     onValue: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     NumberField(
         label = label,
         initial = value.toString(),
-        enabled = true,
+        enabled = enabled,
         decimal = false,
         isError = false,
         modifier = modifier.fillMaxWidth(),

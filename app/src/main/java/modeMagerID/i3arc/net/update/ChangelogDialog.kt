@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 65,
+            title = "Mode Kurir & Toggle Kriteria Penumpang",
+            changes = listOf(
+                "Menambahkan dropdown mode Normal / Tawaran Tertinggi pada Auto Terima Kurir.",
+                "Mengubah 'Ikuti Kriteria Filter Penumpang' pada Filter Order Kurir menjadi toggle; saat aktif, filter kurir otomatis mengikuti kriteria penumpang dan opsi di bawahnya dinonaktifkan."
+            )
+        ),
+        ChangelogEntry(
             version = 64,
             title = "Filter Khusus Kurir & Kartu Lipat",
             changes = listOf(
