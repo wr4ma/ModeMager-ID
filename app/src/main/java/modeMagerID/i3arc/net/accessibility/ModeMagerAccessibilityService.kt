@@ -332,6 +332,15 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 low.contains("menuju titik jemput") ||
                 low.contains("menuju tujuan") ||
                 low.contains("dalam perjalanan") ||
+                low.contains("tiba di lokasi") ||
+                low.contains("tiba di tujuan") ||
+                low.contains("sudah di lokasi") ||
+                low.contains("bagikan perjalanan") ||
+                low.contains("rantai permintaan") ||
+                low.contains("permintaan berantai") ||
+                low.contains("pesanan berikutnya") ||
+                low.contains("order berikutnya") ||
+                low.contains("perjalanan berikutnya") ||
                 low.contains("i'm here") ||
                 low.contains("i have arrived") ||
                 low.contains("start ride") ||
@@ -340,7 +349,12 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 low.contains("complete order") ||
                 low.contains("cancel ride") ||
                 low.contains("cancel order") ||
-                low.contains("call passenger")
+                low.contains("call passenger") ||
+                low.contains("share ride") ||
+                low.contains("share trip") ||
+                low.contains("chained request") ||
+                low.contains("next ride") ||
+                low.contains("next order")
             ) {
                 return true
             }
@@ -789,8 +803,14 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         return OrderParser.parseRating(texts.joinToString(" "))
     }
 
-    private fun evaluateOrder(order: ScreenOrder, s: AppSettings): Pair<OrderStatus, String> {
-        val eff = s.effectiveFor(order.type)
+    private fun evaluateOrder(
+        order: ScreenOrder,
+        s: AppSettings,
+        ignoreDistance: Boolean = false
+    ): Pair<OrderStatus, String> {
+        val eff = s.effectiveFor(order.type).let {
+            if (ignoreDistance) it.copy(distanceFilter = false) else it
+        }
         if (eff.distanceFilter) {
             val dist = order.pickupDistanceM
             if (dist == null) {
@@ -891,7 +911,8 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             price, distance, rating?.first, rating?.second, type, texts.joinToString(" "),
             destinationText = destination
         )
-        val eval = evaluateOrder(order, s)
+        val isChainedOrder = hasActiveAcceptedOrder(allItems) || hasActiveAcceptedOrder(windowItems)
+        val eval = evaluateOrder(order, s, ignoreDistance = isChainedOrder)
         val fastPathMatched = eval.first != OrderStatus.REJECTED && isFastPathMatch(order)
         if (eval.first == OrderStatus.REJECTED) {
             lastPassedListOrder = null
@@ -1050,6 +1071,7 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             append(" distM=").append(distance)
             append(" rating=").append(rating)
             append(" dest=\"").append(destination).append('"')
+            if (isChainedOrder) append(" [RANTAI_PERMINTAAN:abaikan_jarak]")
             append(" -> ").append(status).append(": ").append(reason)
             append('\n')
         }

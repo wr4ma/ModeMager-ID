@@ -46,6 +46,14 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 67,
+            title = "Rantai Permintaan Saat Order Aktif",
+            changes = listOf(
+                "Saat jendela lelang muncul di atas tampilan order yang sedang berjalan (rantai permintaan), Auto Terima dan Tawaran Tertinggi tetap aktif tanpa mengecek filter jarak jemput.",
+                "Filter lain (harga, rating, min. orderan, jenis order, dan whitelist/blacklist alamat & peta) tetap berlaku normal."
+            )
+        ),
+        ChangelogEntry(
             version = 66,
             title = "Optimasi Performa & Interval Refresh Alami",
             changes = listOf(
