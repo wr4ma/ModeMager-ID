@@ -22,12 +22,6 @@ object AppRepository {
     var antiDetectCooldownUntil by mutableStateOf(0L)
         private set
 
-    var orders by mutableStateOf<List<Order>>(emptyList())
-        private set
-
-    var lastDump by mutableStateOf("Belum ada data. Buka inDrive sebentar lalu kembali ke sini.")
-        private set
-
     var lastOrderDebugDump by mutableStateOf("Belum ada snapshot order. Aktifkan Mode Debug lalu buka inDrive saat order muncul.")
         private set
 
@@ -112,18 +106,6 @@ object AppRepository {
 
     fun updateServiceConnected(connected: Boolean) {
         serviceConnected = connected
-    }
-
-    fun addOrder(order: Order) {
-        orders = (listOf(order) + orders).take(200)
-    }
-
-    fun clearOrders() {
-        orders = emptyList()
-    }
-
-    fun updateDump(text: String) {
-        lastDump = text
     }
 
     fun updateDebugDump(text: String, isOrderScreen: Boolean) {

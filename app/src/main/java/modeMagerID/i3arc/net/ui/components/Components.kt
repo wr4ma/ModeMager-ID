@@ -323,7 +323,6 @@ fun CyberpunkSwitch(
 @Composable
 fun ToggleRow(
     title: String,
-    subtitle: String? = null,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     badge: String? = null,
@@ -337,41 +336,34 @@ fun ToggleRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    color = if (enabled) c.textPrimary else c.textSecondary.copy(alpha = 0.45f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                if (!info.isNullOrBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    InfoBadge(title = title, message = info)
-                }
-                if (!badge.isNullOrBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = badge,
-                        color = if (enabled) c.accent else c.textSecondary.copy(alpha = 0.45f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (enabled) c.accent.copy(alpha = 0.14f)
-                                else c.surface2.copy(alpha = 0.6f)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = if (enabled) c.textPrimary else c.textSecondary.copy(alpha = 0.45f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            if (!info.isNullOrBlank()) {
+                Spacer(Modifier.width(6.dp))
+                InfoBadge(title = title, message = info)
             }
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+            if (!badge.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = subtitle,
-                    color = if (enabled) c.textSecondary else c.textSecondary.copy(alpha = 0.4f),
-                    fontSize = 12.sp
+                    text = badge,
+                    color = if (enabled) c.accent else c.textSecondary.copy(alpha = 0.45f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (enabled) c.accent.copy(alpha = 0.14f)
+                            else c.surface2.copy(alpha = 0.6f)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
         }

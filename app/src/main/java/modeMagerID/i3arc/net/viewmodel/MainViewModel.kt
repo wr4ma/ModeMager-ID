@@ -6,8 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
-import modeMagerID.i3arc.net.data.Order
-import modeMagerID.i3arc.net.data.OrderStatus
 
 class MainViewModel : ViewModel() {
 
@@ -20,23 +18,11 @@ class MainViewModel : ViewModel() {
     val serviceConnected: Boolean
         get() = AppRepository.serviceConnected
 
-    val orders: List<Order>
-        get() = AppRepository.orders
-
     var resumeTick by mutableIntStateOf(0)
         private set
 
     var resetCount by mutableIntStateOf(0)
         private set
-
-    val total: Int
-        get() = orders.size
-
-    val passedCount: Int
-        get() = orders.count { it.status == OrderStatus.PASSED }
-
-    val rejectedCount: Int
-        get() = orders.count { it.status == OrderStatus.REJECTED }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         AppRepository.updateSettings(transform)
@@ -44,10 +30,6 @@ class MainViewModel : ViewModel() {
 
     fun updateMonitoring(on: Boolean) {
         AppRepository.updateMonitoring(on)
-    }
-
-    fun clearHistory() {
-        AppRepository.clearOrders()
     }
 
     fun resetSettings() {

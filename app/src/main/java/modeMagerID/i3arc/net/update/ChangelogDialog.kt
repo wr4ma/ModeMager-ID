@@ -46,6 +46,15 @@ object ChangelogHistory {
 
     val entries = listOf(
         ChangelogEntry(
+            version = 66,
+            title = "Optimasi Performa & Interval Refresh Alami",
+            changes = listOf(
+                "Menghapus layar & modul lama yang tidak terpakai (Riwayat, Pembukuan, Finance, dan dump berkala 4 detik) agar aplikasi lebih ringan.",
+                "Mengoptimasi pembacaan node Accessibility menjadi 1x scan per jendela, caching fitur/baterai di panel melayang, dan efisiensi timer Dashboard.",
+                "Membuat interval Auto Refresh Daftar lebih manusiawi (2.8–5.2 detik dengan jeda jeda istirahat berkala 5.5–9.5 detik)."
+            )
+        ),
+        ChangelogEntry(
             version = 65,
             title = "Mode Kurir & Toggle Kriteria Penumpang",
             changes = listOf(

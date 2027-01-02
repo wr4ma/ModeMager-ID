@@ -24,7 +24,6 @@ import modeMagerID.i3arc.net.MainActivity
 import modeMagerID.i3arc.net.auth.AuthManager
 import modeMagerID.i3arc.net.data.AppRepository
 import modeMagerID.i3arc.net.data.AppSettings
-import modeMagerID.i3arc.net.data.Order
 import modeMagerID.i3arc.net.data.OrderStatus
 import modeMagerID.i3arc.net.data.OrderType
 import modeMagerID.i3arc.net.filter.OrderFilterEngine
@@ -39,9 +38,7 @@ private const val EVENT_DELAY_MS = 100L
 private const val ORDER_RETRY_MS = 310L
 private const val ORDER_WATCH_MS = 22000L
 private const val CLICK_WINDOW_MS = 10000L
-private const val RECORD_COOLDOWN_MS = 30000L
 private const val SKIP_COOLDOWN_MS = 7000L
-private const val DUMP_INTERVAL_MS = 4000L
 private const val DEBUG_DUMP_INTERVAL_MS = 850L
 private const val WARNING_COOLDOWN_DURATION_MS = 300_000L
 private const val KEEP_ALIVE_CHANNEL = "modemager_keep_alive"
@@ -51,7 +48,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var pending = false
-    private var lastDumpAt = 0L
     private var lastDebugDumpAt = 0L
     private var nextAllowedAt = 0L
 
@@ -71,14 +67,13 @@ class ModeMagerAccessibilityService : AccessibilityService() {
     private var refreshScheduled = false
     private var lastRefreshAt = 0L
     private var refreshCountSinceBreak = 0
-    private var nextRefreshBreakAt = Random.nextInt(12, 19)
+    private var nextRefreshBreakAt = Random.nextInt(6, 12)
 
     private var lastSkipActionAt = 0L
     private var skipBurstGapMs = 0L
 
     private class ClickState(var first: Long, var last: Long, var count: Int)
     private val clickStates = HashMap<String, ClickState>()
-    private val recorded = HashMap<String, Long>()
     private val skipped = HashMap<String, Long>()
 
     private data class WindowEntry(
@@ -146,12 +141,16 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val s = AppRepository.settings
         if (!AuthManager.isAuthorized || !AppRepository.monitoring || !s.autoRefreshOrder) return
         refreshCountSinceBreak++
-        val delayMs = if (s.humanizeInput && refreshCountSinceBreak >= nextRefreshBreakAt) {
-            refreshCountSinceBreak = 0
-            nextRefreshBreakAt = Random.nextInt(12, 19)
-            Random.nextLong(2400L, 3501L)
+        val delayMs = if (s.humanizeInput) {
+            if (refreshCountSinceBreak >= nextRefreshBreakAt) {
+                refreshCountSinceBreak = 0
+                nextRefreshBreakAt = Random.nextInt(6, 12)
+                Random.nextLong(5500L, 9501L)
+            } else {
+                Random.nextLong(2800L, 5201L)
+            }
         } else {
-            Random.nextLong(1000L, 2001L)
+            Random.nextLong(2200L, 3501L)
         }
         refreshScheduled = true
         handler.postDelayed(autoRefreshRunnable, delayMs)
@@ -378,21 +377,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun isOrderListScreen(roots: List<AccessibilityNodeInfo>, items: List<NodeItem>): Boolean {
-        if (hasActiveAcceptedOrder(items)) return false
-        val joined = items.joinToString(" ") { it.text }.lowercase()
-        return joined.contains("permintaan transportasi") ||
-            joined.contains("permintaan order") ||
-            joined.contains("daftar permintaan") ||
-            joined.contains("ride requests") ||
-            joined.contains("transport requests") ||
-            items.any {
-                it.viewId.contains("order_list", ignoreCase = true) ||
-                    it.viewId.contains("orders_recycler", ignoreCase = true) ||
-                    it.viewId.contains("item_order", ignoreCase = true)
-            }
-    }
-
     private fun performPullToRefresh(winBounds: Rect, humanize: Boolean): Boolean {
         val w = winBounds.width()
         val h = winBounds.height()
@@ -436,9 +420,22 @@ class ModeMagerAccessibilityService : AccessibilityService() {
         val dm = resources.displayMetrics
         val debugTrace = if (debugEnabled) StringBuilder() else null
 
+        val perWindowFull = ArrayList<List<NodeItem>>(winEntries.size)
         val allItems = ArrayList<NodeItem>()
+        val sw = dm.widthPixels
+        val sh = dm.heightPixels
         for (entry in winEntries) {
-            NodeReader.collect(entry.root, allItems, dm.widthPixels, dm.heightPixels, includeOffscreen = false)
+            val full = ArrayList<NodeItem>()
+            NodeReader.collect(entry.root, full, sw, sh, includeOffscreen = true)
+            perWindowFull.add(full)
+            for (item in full) {
+                val r = item.bounds
+                val hasBox = r.width() > 0 && r.height() > 0
+                val onScreen = !hasBox || (r.right > 0 && r.left < sw && r.bottom > 0 && r.top < sh)
+                if (onScreen && (hasBox || item.isVisible)) {
+                    allItems.add(item)
+                }
+            }
         }
 
         val warningCloseBtn = detectAntiBotWarning(allItems)
@@ -491,9 +488,9 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             var needsRetry = false
             var onDetailWindow = false
 
-            for (entry in winEntries) {
-                val windowItemsFull = ArrayList<NodeItem>()
-                NodeReader.collect(entry.root, windowItemsFull, dm.widthPixels, dm.heightPixels, includeOffscreen = true)
+            for (i in winEntries.indices) {
+                val entry = winEntries[i]
+                val windowItemsFull = perWindowFull[i]
                 if (windowItemsFull.isEmpty()) continue
 
                 val acceptBtn = findAcceptButton(windowItemsFull)
@@ -579,11 +576,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             lastDebugDumpAt = now
             val report = buildDebugReport(roots, allItems, s, debugTrace?.toString() ?: "")
             AppRepository.updateDebugDump(report, isOrderScreen = hasOrderContent)
-        }
-
-        if (now - lastDumpAt > DUMP_INTERVAL_MS) {
-            lastDumpAt = now
-            AppRepository.updateDump(NodeReader.dump(roots[0]))
         }
     }
 
@@ -1062,7 +1054,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             append('\n')
         }
 
-        record(sig, order, status, reason + destinationNote(order, s))
         return needsRetry
     }
 
@@ -1403,7 +1394,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
                 append('\n')
             }
 
-            record(sig, order, status, reason + destinationNote(order, s))
         }
         return Pair(true, needsRetry)
     }
@@ -1553,26 +1543,6 @@ class ModeMagerAccessibilityService : AccessibilityService() {
             TapIndicatorOverlay.showSwipe(this, x, startY, x, endY, duration)
         }
         return ok
-    }
-
-    private fun record(sig: String, o: ScreenOrder, status: OrderStatus, reason: String) {
-        val now = SystemClock.elapsedRealtime()
-        if (recorded.size > 200) recorded.clear()
-        val last = recorded[sig]
-        if (last != null && now - last < RECORD_COOLDOWN_MS) return
-        recorded[sig] = now
-        AppRepository.addOrder(
-            Order(
-                id = System.nanoTime(),
-                timeMillis = System.currentTimeMillis(),
-                priceRp = o.priceRp,
-                pickupDistanceM = o.pickupDistanceM,
-                rating = o.rating,
-                type = o.type,
-                status = status,
-                reason = reason
-            )
-        )
     }
 
     private fun performTap(

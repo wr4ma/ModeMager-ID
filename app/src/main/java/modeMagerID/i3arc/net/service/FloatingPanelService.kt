@@ -75,6 +75,7 @@ class FloatingPanelService : Service() {
     private var batteryText: TextView? = null
     private var collapseBtn: TextView? = null
     private var lastBattery = ""
+    private var batteryTicks = 0
     private var lastPingLabel = ""
     private var homeButton: TextView? = null
     private var homeBg: GradientDrawable? = null
@@ -83,6 +84,7 @@ class FloatingPanelService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var collapsed = false
     private var lastFeatures = ""
+    private var lastSettings: modeMagerID.i3arc.net.data.AppSettings? = null
     private var lastStatus = ""
 
     @Volatile
@@ -437,19 +439,24 @@ class FloatingPanelService : Service() {
     }
 
     private fun updatePanel(force: Boolean = false) {
-        val bat = readBattery()
-        val batStr = if (bat == null) "" else (if (bat.second) "+" else "") + bat.first + "%"
-        if (force || batStr != lastBattery) {
-            lastBattery = batStr
-            batteryText?.text = batStr
-            batteryText?.setTextColor(
-                when {
-                    bat == null -> colorMuted
-                    bat.second -> colorSuccess
-                    bat.first <= 15 -> colorError
-                    else -> colorCyan
-                }
-            )
+        if (force || batteryTicks <= 0) {
+            batteryTicks = 15
+            val bat = readBattery()
+            val batStr = if (bat == null) "" else (if (bat.second) "+" else "") + bat.first + "%"
+            if (force || batStr != lastBattery) {
+                lastBattery = batStr
+                batteryText?.text = batStr
+                batteryText?.setTextColor(
+                    when {
+                        bat == null -> colorMuted
+                        bat.second -> colorSuccess
+                        bat.first <= 15 -> colorError
+                        else -> colorCyan
+                    }
+                )
+            }
+        } else {
+            batteryTicks--
         }
 
         val s = AppRepository.settings
@@ -467,39 +474,45 @@ class FloatingPanelService : Service() {
             on -> "▶ SYS:ONLINE"
             else -> "■ STANDBY"
         }
-        val features = ArrayList<String>()
-        if (s.humanizeInput) features.add("Anti-Deteksi")
-        if (s.autoAuction) {
-            features.add(if (s.autoOfferHighest) "Auto Terima: Max" else "Auto Terima: Normal")
-        }
-        if (s.autoCourier) features.add(if (s.courierOfferHighest) "Auto Kurir: Max" else "Auto Kurir")
-        if (s.autoSkipOrder) features.add("Auto Skip")
-        if (s.autoRefreshOrder) features.add("Auto Refresh")
-        if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
-        if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
-        if (s.ratingFilter) {
-            val revSuffix = if (s.minReviews > 0) " (${s.minReviews}+)" else ""
-            features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating) + revSuffix)
-        }
-        if (s.homeModeActive && s.homeZone.configured) {
-            features.add("PULANG ≤" + formatMeters(s.homeZone.radiusM))
-        } else if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {
-            features.add("WL:Map " + formatMeters(s.mapWhitelist.radiusM))
-        }
-        if (s.mapBlacklist.enabled && s.mapBlacklist.configured) {
-            features.add("BL:Map " + formatMeters(s.mapBlacklist.radiusM))
-        }
-        if (!s.homeModeActive && s.addressFilter && s.addressKeyword.isNotBlank()) {
-            features.add("WL:" + AddressTemplates.count(s.addressKeyword))
-        }
-        if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
-            features.add("BL:" + AddressTemplates.count(s.addressBlacklist))
-        }
-        if (s.debugMode && AuthManager.isLord) features.add("Debug")
-        val featuresStr = if (features.isEmpty()) {
-            "// NO ACTIVE FILTER"
+
+        val featuresStr = if (!force && s === lastSettings) {
+            lastFeatures
         } else {
-            features.joinToString("\n") { "[✓] " + it }
+            lastSettings = s
+            val features = ArrayList<String>()
+            if (s.humanizeInput) features.add("Anti-Deteksi")
+            if (s.autoAuction) {
+                features.add(if (s.autoOfferHighest) "Auto Terima: Max" else "Auto Terima: Normal")
+            }
+            if (s.autoCourier) features.add(if (s.courierOfferHighest) "Auto Kurir: Max" else "Auto Kurir")
+            if (s.autoSkipOrder) features.add("Auto Skip")
+            if (s.autoRefreshOrder) features.add("Auto Refresh")
+            if (s.priceFilter) features.add(groupThousands(s.minPrice) + "-" + groupThousands(s.maxPrice))
+            if (s.distanceFilter) features.add("≤" + formatMeters(s.maxDistanceM))
+            if (s.ratingFilter) {
+                val revSuffix = if (s.minReviews > 0) " (${s.minReviews}+)" else ""
+                features.add("★≥" + String.format(Locale.US, "%.2f", s.minRating) + revSuffix)
+            }
+            if (s.homeModeActive && s.homeZone.configured) {
+                features.add("PULANG ≤" + formatMeters(s.homeZone.radiusM))
+            } else if (s.mapWhitelist.enabled && s.mapWhitelist.configured) {
+                features.add("WL:Map " + formatMeters(s.mapWhitelist.radiusM))
+            }
+            if (s.mapBlacklist.enabled && s.mapBlacklist.configured) {
+                features.add("BL:Map " + formatMeters(s.mapBlacklist.radiusM))
+            }
+            if (!s.homeModeActive && s.addressFilter && s.addressKeyword.isNotBlank()) {
+                features.add("WL:" + AddressTemplates.count(s.addressKeyword))
+            }
+            if (s.addressBlacklistFilter && s.addressBlacklist.isNotBlank()) {
+                features.add("BL:" + AddressTemplates.count(s.addressBlacklist))
+            }
+            if (s.debugMode && AuthManager.isLord) features.add("Debug")
+            if (features.isEmpty()) {
+                "// NO ACTIVE FILTER"
+            } else {
+                features.joinToString("\n") { "[✓] " + it }
+            }
         }
 
         if (force || status != lastStatus) {

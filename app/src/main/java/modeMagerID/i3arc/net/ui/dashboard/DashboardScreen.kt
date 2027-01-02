@@ -109,19 +109,14 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     var showKeywordPicker by remember { mutableStateOf(false) }
     var showBlacklistPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            if (AuthManager.checkLocalExpiry(context)) break
-            delay(1000L)
-        }
-    }
-
-    val installedVer = remember {
-        try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.3"
-        } catch (_: Exception) {
-            "1.3"
+    LaunchedEffect(session?.expireDate) {
+        val expMs = session?.let { AuthManager.parseExpiryMillis(it.expireDate) }
+        if (expMs != null) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                if (AuthManager.checkLocalExpiry(context)) break
+                delay(1000L)
+            }
         }
     }
 
@@ -417,7 +412,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             ToggleRow(
                 title = "Auto Refresh Daftar",
                 checked = s.autoRefreshOrder,
-                badge = if (s.autoRefreshOrder) "1-2s" else null,
+                badge = if (s.autoRefreshOrder) "3-5s" else null,
                 onChange = { on -> vm.updateSettings { st -> st.copy(autoRefreshOrder = on) } }
             )
         }
